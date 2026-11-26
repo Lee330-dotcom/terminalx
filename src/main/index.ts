@@ -139,6 +139,8 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   quitting = true
+  // 本地终端的 PTY 是独立进程组：退出前必须回收，否则会残留孤儿 shell
+  ctx.localShells.disposeAll()
 })
 
 // Quit when all windows are closed, except on macOS. There, it's common

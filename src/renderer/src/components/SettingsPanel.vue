@@ -12,6 +12,8 @@ import {
   FolderOpened,
   Lock,
   MagicStick,
+  Monitor,
+  Plus,
   Refresh,
   Search,
   Setting
@@ -21,6 +23,8 @@ import {
   AiDiagnoseResult,
   AiDiagnoseVerdict,
   AppInfo,
+  LocalShellCandidate,
+  LocalShellConfig,
   Settings,
   ThemeMode
 } from '@shared/types'
@@ -51,6 +55,7 @@ const sections = [
   { id: 'mcp', key: 'settings.mcp', icon: Connection },
   { id: 'hostkey', key: 'hostKey.section', icon: Lock },
   { id: 'snippets', key: 'snippet.section', icon: EditPen },
+  { id: 'local', key: 'local.section', icon: Monitor },
   { id: 'transfer', key: 'settings.transfer', icon: FolderOpened },
   { id: 'backup', key: 'settings.backup', icon: Files },
   { id: 'system', key: 'settings.system', icon: Setting }
@@ -146,6 +151,59 @@ const aiTestPassed = ref(false)
 const aiDiagnosing = ref(false)
 const aiDiagnoseResult = ref<AiDiagnoseResult | null>(null)
 
+/** 本地终端配置：编辑态独立于已保存设置，改动时才落盘 */
+const localShell = ref<LocalShellConfig>({ shell: '', args: [], cwd: '', env: {} })
+const localShellArgsText = ref('')
+const localCwd = ref('')
+/** 环境变量按行编辑，保存时再合并成对象 */
+const localEnvRows = ref<{ key: string; value: string }[]>([])
+/** 主进程探测到的可用 shell */
+const detectedShells = ref<LocalShellCandidate[]>([])
+
+function syncLocalShellRefs(): void {
+  const cfg = settings.value?.localShell
+  if (!cfg) return
+  localShell.value = {
+    shell: cfg.shell ?? '',
+    args: [...(cfg.args ?? [])],
+    cwd: cfg.cwd ?? '',
+    env: { ...(cfg.env ?? {}) }
+  }
+  localShellArgsText.value = (cfg.args ?? []).join(' ')
+  localCwd.value = cfg.cwd ?? ''
+  localEnvRows.value = Object.entries(cfg.env ?? {}).map(([key, value]) => ({ key, value }))
+}
+
+/** 载入本机 shell 候选：用于下拉选择 */
+async function loadDetectedShells(): Promise<void> {
+  try {
+    detectedShells.value = await window.api.listLocalShells()
+  } catch {
+    detectedShells.value = []
+  }
+}
+
+function addEnvRow(): void {
+  localEnvRows.value.push({ key: '', value: '' })
+}
+
+function removeEnvRow(index: number): void {
+  localEnvRows.value.splice(index, 1)
+}
+
+/** 落盘本地终端配置：参数按空白拆分，环境变量按行合并 */
+async function saveLocalShell(): Promise<void> {
+  const env: Record<string, string> = {}
+  for (const row of localEnvRows.value) {
+    const key = row.key.trim()
+    if (!key) continue
+    env[key] = row.value
+  }
+  const args = localShellArgsText.value.trim() ? localShellArgsText.value.trim().split(/\s+/) : []
+  localShell.value = { shell: localShell.value.shell.trim(), args, cwd: localCwd.value.trim(), env }
+  await save({ localShell: localShell.value })
+}
+
 function syncLocalRefs(): void {
   const s = settings.value
   if (!s) return
@@ -155,6 +213,7 @@ function syncLocalRefs(): void {
   mcpPort.value = s.mcpPort
   closeButtonAction.value = s.closeButtonAction
   transferSizeLimitMB.value = s.transferSizeLimitMB
+  syncLocalShellRefs()
 }
 
 async function save(patch: Partial<Omit<Settings, 'mcpToken'>>): Promise<void> {
@@ -436,6 +495,9 @@ watch(activeSection, (section) => {
   }
   if (section === 'hostkey') {
     void hostKeyStore.load()
+  }
+  if (section === 'local' && detectedShells.value.length === 0) {
+    void loadDetectedShells()
   }
 })
 
@@ -1082,6 +1144,99 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             </div>
           </template>
 
+          <!-- 本地终端 -->
+          <template v-if="activeSection === 'local' && settings">
+            <div class="settings-card">
+              <div class="card-title">{{ t('local.section') }}</div>
+              <div class="setting-desc">{{ t('local.sectionDesc') }}</div>
+            </div>
+            <div class="settings-card">
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('local.shell') }}</div>
+                  <div class="setting-desc">{{ t('local.shellPlaceholder') }}</div>
+                </div>
+                <el-select
+                  v-model="localShell.shell"
+                  filterable
+                  allow-create
+                  clearable
+                  default-first-option
+                  :reserve-keyword="false"
+                  :placeholder="t('local.shellPlaceholder')"
+                  style="width: 320px"
+                  @change="saveLocalShell"
+                >
+                  <el-option
+                    v-for="s in detectedShells"
+                    :key="s.path"
+                    :label="`${s.label} · ${s.path}`"
+                    :value="s.path"
+                  />
+                </el-select>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('local.args') }}</div>
+                  <div class="setting-desc">{{ t('local.argsPlaceholder') }}</div>
+                </div>
+                <el-input
+                  v-model="localShellArgsText"
+                  size="small"
+                  :placeholder="t('local.argsPlaceholder')"
+                  style="width: 320px"
+                  @change="saveLocalShell"
+                />
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('local.cwd') }}</div>
+                  <div class="setting-desc">{{ t('local.cwdPlaceholder') }}</div>
+                </div>
+                <el-input
+                  v-model="localCwd"
+                  size="small"
+                  :placeholder="t('local.cwdPlaceholder')"
+                  style="width: 320px"
+                  @change="saveLocalShell"
+                />
+              </div>
+            </div>
+            <div class="settings-card">
+              <div class="card-title-row">
+                <span class="card-title">{{ t('local.env') }}</span>
+                <el-button size="small" @click="addEnvRow">
+                  <el-icon><Plus /></el-icon> {{ t('local.addEnv') }}
+                </el-button>
+              </div>
+              <div v-if="localEnvRows.length === 0" class="setting-desc">
+                {{ t('local.envEmpty') }}
+              </div>
+              <div v-for="(row, index) in localEnvRows" :key="index" class="setting-row env-row">
+                <el-input
+                  v-model="row.key"
+                  size="small"
+                  :placeholder="t('local.envKey')"
+                  style="width: 190px"
+                />
+                <el-input
+                  v-model="row.value"
+                  size="small"
+                  :placeholder="t('local.envValue')"
+                  style="width: 240px"
+                />
+                <el-button size="small" text @click="removeEnvRow(index)">
+                  {{ t('local.removeEnv') }}
+                </el-button>
+              </div>
+              <div style="margin-top: 12px">
+                <el-button type="primary" @click="saveLocalShell">
+                  {{ t('common.save') }}
+                </el-button>
+              </div>
+            </div>
+          </template>
+
           <!-- 文件传输 -->
           <template v-if="activeSection === 'transfer' && settings">
             <div class="settings-card">
@@ -1343,6 +1498,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .hostkey-fp {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   word-break: break-all;
+}
+.env-row {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 8px 0;
 }
 .preset-grid {
   display: grid;

@@ -71,7 +71,12 @@ const insertTarget = computed(() => {
 })
 
 const canSend = computed(
-  () => Boolean(connectedTab.value) && !aiStore.running && instruction.value.trim().length > 0
+  () =>
+    Boolean(connectedTab.value) &&
+    // 本地终端不进入 AI 工具面（FR6），主进程也会硬拦截
+    connectedTab.value?.sessionType !== 'local' &&
+    !aiStore.running &&
+    instruction.value.trim().length > 0
 )
 
 const canChat = computed(

@@ -19,6 +19,7 @@ import { SftpService, SearchEventSink, TransferEventSink } from './ssh/sftpServi
 import { McpService } from './mcp/mcpService'
 import { HostKeyGate } from './ssh/hostKeyGate'
 import { buildConnectConfig, SshConnectOptions } from './ssh/config'
+import { LocalShellService } from './local/localShellService'
 
 /** 应用级单例：存储与服务的统一入口。 */
 export class AppContext {
@@ -36,6 +37,8 @@ export class AppContext {
   readonly agent: AgentService
   readonly mcp: McpService
   readonly hostKeyGate: HostKeyGate
+  /** 本地终端（node-pty）会话：与 SSH 会话共用数据/状态事件通道 */
+  readonly localShells: LocalShellService
 
   constructor(userDataDir: string) {
     this.settings = new SettingsStore(join(userDataDir, 'settings.json'))
@@ -82,6 +85,9 @@ export class AppContext {
       const meta = (await this.connections.listConnections()).find((c) => c.id === connectionId)
       return meta ? { name: meta.name } : null
     })
+
+    // 本地终端复用同一条数据/状态通道：渲染层的终端组件无需区分会话来源
+    this.localShells = new LocalShellService(sink)
 
     const transferSink: TransferEventSink = {
       emitStart: (ev) => {
@@ -167,6 +173,46 @@ export class AppContext {
     )
 
     this.mcp = new McpService(this)
+  }
+
+  /**
+   * 会话输入：按会话归属路由到 SSH 会话或本地 shell。
+   *
+   * 两类会话在渲染层是同构的（都只有 sessionId），因此路由只能发生在主进程。
+   */
+  sessionInput(sessionId: string, data: Uint8Array): void {
+    if (this.localShells.has(sessionId)) {
+      this.localShells.input(sessionId, data)
+      return
+    }
+    this.sessions.input(sessionId, data)
+  }
+
+  /** 终端尺寸同步：同样按会话归属路由。 */
+  sessionResize(sessionId: string, cols: number, rows: number): void {
+    if (this.localShells.has(sessionId)) {
+      this.localShells.resize(sessionId, cols, rows)
+      return
+    }
+    this.sessions.resize(sessionId, cols, rows)
+  }
+
+  /** 关闭会话：本地 shell 与 SSH 会话都要回收底层资源。 */
+  async sessionClose(sessionId: string): Promise<void> {
+    if (this.localShells.has(sessionId)) {
+      await this.localShells.close(sessionId)
+      return
+    }
+    this.agent.reset(sessionId)
+    await this.sessions.close(sessionId)
+  }
+
+  /** 重连仅对 SSH 会话有效；本地 shell 退出后需要重新打开。 */
+  async sessionReconnect(sessionId: string): Promise<void> {
+    if (this.localShells.has(sessionId)) {
+      throw new Error('本地终端不支持重连，请重新打开')
+    }
+    await this.sessions.reconnect(sessionId)
   }
 
   /**

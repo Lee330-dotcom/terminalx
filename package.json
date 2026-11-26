@@ -12,7 +12,7 @@
     "start": "electron-vite preview",
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
-    "postinstall": "electron-builder install-app-deps",
+    "postinstall": "node scripts/fix-node-pty-helper.mjs && electron-builder install-app-deps",
     "build:unpack": "npm run build && electron-builder --dir",
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "npm run build && electron-builder --mac",
@@ -32,6 +32,7 @@
     "dompurify": "^3.4.17",
     "element-plus": "^2.14.5",
     "marked": "^18.1.2",
+    "node-pty": "^1.1.0",
     "pinia": "^4.0.3",
     "ssh2": "^1.17.0"
   },
@@ -64,6 +65,7 @@
     "esbuild@0.25.12": true,
     "esbuild@0.28.2": true,
     "ssh2@1.17.0": true,
-    "cpu-features@0.0.10": true
+    "cpu-features@0.0.10": true,
+    "node-pty@1.1.0": true
   }
 }

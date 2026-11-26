@@ -27,7 +27,8 @@ const SETTINGS: Settings = {
   aiBaseUrl: 'http://127.0.0.1:8123/v1',
   aiModel: 'gpt-4o-mini',
   aiAutoExecute: false,
-  transferSizeLimitMB: 1024
+  transferSizeLimitMB: 1024,
+  localShell: { shell: '', args: [], cwd: '', env: {} }
 }
 
 const MISMATCH: AiDiagnoseResult = {

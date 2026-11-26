@@ -19,6 +19,7 @@ import { buildConnectConfigFromInput } from './ssh/config'
 import { parseKnownHosts } from './ssh/hostKeyUtils'
 import { applySystemSettings, applyWindowUi } from './uiSettings'
 import { buildPreview, toConnectionInputs } from './import/importService'
+import { detectShells, resolveDefaultShell } from './local/shellDiscovery'
 
 const MCP_SETTING_KEYS = ['mcpEnabled', 'mcpPort', 'mcpDisabledTools'] as const
 
@@ -123,22 +124,38 @@ export function registerIpcHandlers(ctx: AppContext): void {
 
   // ---- 终端会话 ----
   ipcMain.handle(IpcChannels.sessionOpen, (_e, connectionId) => ctx.sessions.open(connectionId))
-  ipcMain.handle(IpcChannels.sessionClose, (_e, sessionId) => {
-    ctx.agent.reset(sessionId)
-    return ctx.sessions.close(sessionId)
-  })
-  ipcMain.handle(IpcChannels.sessionReconnect, (_e, sessionId) => ctx.sessions.reconnect(sessionId))
+  ipcMain.handle(IpcChannels.sessionClose, (_e, sessionId) => ctx.sessionClose(sessionId))
+  ipcMain.handle(IpcChannels.sessionReconnect, (_e, sessionId) => ctx.sessionReconnect(sessionId))
   ipcMain.handle(IpcChannels.sessionList, () => ctx.sessions.list())
   ipcMain.on(IpcChannels.sessionInput, (_e, sessionId: string, data: Uint8Array) => {
-    ctx.sessions.input(sessionId, data)
+    ctx.sessionInput(sessionId, data)
   })
   ipcMain.on(IpcChannels.sessionResize, (_e, sessionId: string, cols: number, rows: number) => {
-    ctx.sessions.resize(sessionId, cols, rows)
+    ctx.sessionResize(sessionId, cols, rows)
   })
+
+  // ---- 本地终端 ----
+  ipcMain.handle(IpcChannels.localOpen, async (_e, size?: { cols: number; rows: number }) => {
+    const settings = await ctx.settings.get()
+    const candidates = detectShells()
+    const shell = resolveDefaultShell(settings.localShell.shell, candidates)
+    return ctx.localShells.open(
+      { ...settings.localShell, shell },
+      size,
+      (config) => config.shell
+    )
+  })
+  ipcMain.handle(IpcChannels.localListShells, () => detectShells())
 
   // ---- AI 只读分析 ----
   ipcMain.handle(IpcChannels.aiStatus, () => ctx.ai.status())
-  ipcMain.handle(IpcChannels.aiAnalyze, (_e, request: AiAnalysisRequest) => ctx.ai.analyze(request))
+  ipcMain.handle(IpcChannels.aiAnalyze, (_e, request: AiAnalysisRequest) => {
+    // 安全边界：本地终端的输出不得进入 AI 服务（FR6），必须在主进程硬拦截
+    if (request.sessionId && ctx.localShells.has(request.sessionId)) {
+      throw new Error('本地终端不参与 AI 分析')
+    }
+    return ctx.ai.analyze(request)
+  })
   ipcMain.on(IpcChannels.aiCancel, (_e, requestId: string) => ctx.ai.cancel(requestId))
   ipcMain.handle(IpcChannels.aiSetKey, (_e, apiKey: string | null) => ctx.ai.setApiKey(apiKey))
   ipcMain.handle(IpcChannels.aiTest, () => ctx.ai.test())
@@ -146,9 +163,13 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IpcChannels.aiDiagnose, () => ctx.ai.diagnose())
 
   // ---- AI 全自动助手 ----
-  ipcMain.handle(IpcChannels.aiChatStart, (_e, request: AiChatStartRequest) =>
-    ctx.agent.start(request)
-  )
+  ipcMain.handle(IpcChannels.aiChatStart, (_e, request: AiChatStartRequest) => {
+    // 同上：本地终端不进入助手工具面
+    if (request.sessionId && ctx.localShells.has(request.sessionId)) {
+      throw new Error('本地终端不参与 AI 助手')
+    }
+    return ctx.agent.start(request)
+  })
   ipcMain.on(
     IpcChannels.aiChatApprove,
     (_e, requestId: string, callId: string, approved: boolean) => {

@@ -167,6 +167,16 @@ function newTab(): void {
   connectionCenterVisible.value = false
 }
 
+/** 新建本地终端会话：单独开一个标签，并切到会话视图 */
+async function openLocalTerminal(): Promise<void> {
+  try {
+    await workspaceStore.openLocalSession()
+    connectionCenterVisible.value = false
+  } catch (err) {
+    ElMessage.error(t('local.unavailable') + '：' + String(err))
+  }
+}
+
 function onGlobalKeydown(e: KeyboardEvent): void {
   const mod = e.metaKey || e.ctrlKey
   if (mod && e.key.toLowerCase() === 'k') {
@@ -409,7 +419,12 @@ onUnmounted(() => {
               <span class="ai-entry-label">AI</span>
             </el-button>
           </el-tooltip>
-          <el-button class="gear-btn settings-entry-btn" text circle @click="settingsVisible = true">
+          <el-button
+            class="gear-btn settings-entry-btn"
+            text
+            circle
+            @click="settingsVisible = true"
+          >
             <el-icon :size="16"><Setting /></el-icon>
           </el-button>
         </div>
@@ -497,6 +512,9 @@ onUnmounted(() => {
                 <el-button text size="small" @click="appStore.refresh()"
                   ><el-icon><Refresh /></el-icon> 刷新</el-button
                 >
+                <el-button size="small" @click="openLocalTerminal">
+                  <el-icon><Monitor /></el-icon> {{ t('local.new') }}
+                </el-button>
               </div>
             </div>
             <ConnectionTable
@@ -581,7 +599,7 @@ onUnmounted(() => {
                   </button>
                 </div>
                 <el-tooltip
-                  v-if="focusedPane?.status === 'connected'"
+                  v-if="focusedPane?.status === 'connected' && focusedPane?.sessionType !== 'local'"
                   placement="bottom"
                   :content="t('ws.aiSummaryDesc')"
                 >
@@ -606,11 +624,11 @@ onUnmounted(() => {
               <div class="panel-main">
                 <div
                   v-for="tab in workspaceStore.tabs"
-                  :key="tab.id"
                   v-show="tab.id === workspaceStore.activeTabId"
+                  :key="tab.id"
                   class="tab-panel"
                 >
-                  <WorkspaceGrid :tab-id="tab.id" />
+                  <WorkspaceGrid :tab-id="tab.id" @open-settings="settingsVisible = true" />
                 </div>
               </div>
             </div>
@@ -640,6 +658,7 @@ onUnmounted(() => {
         :session-id="workspaceStore.activeSessionId ?? ''"
         @close="cmdPaletteVisible = false"
         @send="sendCommand"
+        @new-local="openLocalTerminal"
       />
     </div>
   </el-config-provider>

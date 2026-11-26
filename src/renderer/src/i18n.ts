@@ -39,6 +39,32 @@ const zhCN: Record<string, string> = {
   'ws.aiSummaryDesc':
     '读取当前窗格最近 300 行输出，由 AI 总结关键信息、异常与下一步建议（只读，不执行命令）',
 
+  // 本地终端
+  'local.title': '本地终端',
+  'local.badge': '本地',
+  'local.new': '新建本地终端',
+  'local.newDesc': '在本机打开一个 shell 会话',
+  'local.category': '终端',
+  'local.ended': '本地终端会话已结束',
+  'local.reopen': '重新打开',
+  'local.openSettings': '打开设置',
+  'local.unavailable': '本地终端不可用',
+  'local.section': '本地终端',
+  'local.sectionDesc': '本机 shell 的启动方式；默认使用系统 Shell，全部留空即按系统默认启动。',
+  'local.shell': 'Shell 路径',
+  'local.shellPlaceholder': '留空则使用系统默认 Shell',
+  'local.shellDetected': '检测到的 Shell',
+  'local.args': '启动参数',
+  'local.argsPlaceholder': '例如 -l',
+  'local.cwd': '初始目录',
+  'local.cwdPlaceholder': '留空则使用主目录',
+  'local.env': '环境变量',
+  'local.envKey': '变量名',
+  'local.envValue': '变量值',
+  'local.addEnv': '添加变量',
+  'local.removeEnv': '删除变量',
+  'local.envEmpty': '暂无环境变量',
+
   // 主机指纹
   'hostKey.newTitle': '确认主机身份',
   'hostKey.newIntro': '这是第一次连接该主机，请核对指纹后再决定是否信任。',
@@ -508,6 +534,33 @@ const enUS: Record<string, string> = {
   'ws.aiSummary': 'AI Summary',
   'ws.aiSummaryDesc':
     'Reads the latest 300 lines of the focused pane and asks AI to summarise key points, anomalies and next steps (read-only, no commands are executed)',
+
+  // Local terminal
+  'local.title': 'Local Terminal',
+  'local.badge': 'Local',
+  'local.new': 'New Local Terminal',
+  'local.newDesc': 'Open a shell session on this machine',
+  'local.category': 'Terminal',
+  'local.ended': 'The local terminal session has ended',
+  'local.reopen': 'Reopen',
+  'local.openSettings': 'Open Settings',
+  'local.unavailable': 'Local terminal is unavailable',
+  'local.section': 'Local Terminal',
+  'local.sectionDesc':
+    'How the local shell starts. Defaults to the system shell when every field is left empty.',
+  'local.shell': 'Shell Path',
+  'local.shellPlaceholder': 'Leave empty to use the system default shell',
+  'local.shellDetected': 'Detected shells',
+  'local.args': 'Arguments',
+  'local.argsPlaceholder': 'e.g. -l',
+  'local.cwd': 'Working Directory',
+  'local.cwdPlaceholder': 'Leave empty to use the home directory',
+  'local.env': 'Environment Variables',
+  'local.envKey': 'Name',
+  'local.envValue': 'Value',
+  'local.addEnv': 'Add Variable',
+  'local.removeEnv': 'Remove Variable',
+  'local.envEmpty': 'No environment variables',
 
   // Host keys
   'hostKey.newTitle': 'Confirm Host Identity',

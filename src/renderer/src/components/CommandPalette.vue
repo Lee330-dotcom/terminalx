@@ -13,6 +13,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   send: [command: string]
+  'new-local': []
 }>()
 
 const snippetStore = useSnippetStore()
@@ -35,6 +36,8 @@ interface PaletteItem {
   category: string
   builtin?: string
   snippet?: Snippet
+  /** 面板动作（不向终端下发文本） */
+  action?: 'new-local-terminal'
 }
 
 const commands: Command[] = [
@@ -68,7 +71,12 @@ const commands: Command[] = [
   { label: 'git pull', description: 'Git 拉取', command: 'git pull\n', category: 'Git' },
   { label: 'docker ps', description: 'Docker 容器', command: 'docker ps\n', category: 'Docker' },
   { label: 'docker logs', description: 'Docker 日志', command: 'docker logs ', category: 'Docker' },
-  { label: 'kubectl get pods', description: 'K8s Pods', command: 'kubectl get pods\n', category: 'K8s' },
+  {
+    label: 'kubectl get pods',
+    description: 'K8s Pods',
+    command: 'kubectl get pods\n',
+    category: 'K8s'
+  },
   { label: 'systemctl', description: '系统服务', command: 'systemctl ', category: '系统' },
   { label: 'journalctl', description: '系统日志', command: 'journalctl -u ', category: '日志' },
   { label: 'clear', description: '清屏', command: 'clear\n', category: '系统' },
@@ -76,6 +84,15 @@ const commands: Command[] = [
 ]
 
 const items = computed<PaletteItem[]>(() => {
+  const actions: PaletteItem[] = [
+    {
+      key: 'action:new-local-terminal',
+      label: t('local.new'),
+      description: t('local.newDesc'),
+      category: t('local.category'),
+      action: 'new-local-terminal'
+    }
+  ]
   const builtins: PaletteItem[] = commands.map((c) => ({
     key: `builtin:${c.label}`,
     label: c.label,
@@ -90,7 +107,7 @@ const items = computed<PaletteItem[]>(() => {
     category: snippetStore.groupName(s.groupId) || t('snippet.ungrouped'),
     snippet: s
   }))
-  return [...builtins, ...snippets]
+  return [...actions, ...builtins, ...snippets]
 })
 
 const filtered = computed(() => {
@@ -143,6 +160,11 @@ onUnmounted(() => {
 })
 
 async function selectCommand(cmd: PaletteItem): Promise<void> {
+  if (cmd.action === 'new-local-terminal') {
+    emit('new-local')
+    emit('close')
+    return
+  }
   if (cmd.snippet) {
     // 用户快捷命令：含参数时先填参确认，确认后才下发；取消则面板保持打开
     const done = await executeSnippet(cmd.snippet, props.sessionId)
@@ -163,8 +185,8 @@ async function selectCommand(cmd: PaletteItem): Promise<void> {
         <div class="cmd-search">
           <span class="cmd-icon">⌘</span>
           <input
-            v-model="search"
             ref="searchInput"
+            v-model="search"
             class="cmd-input"
             placeholder="输入命令关键词..."
             autofocus

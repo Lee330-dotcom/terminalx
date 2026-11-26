@@ -10,6 +10,7 @@ import TerminalView from '../TerminalView.vue'
 import PanePicker from './PanePicker.vue'
 
 const props = defineProps<{ paneId: string }>()
+const emit = defineEmits<{ 'open-settings': [] }>()
 
 const workspace = useWorkspaceStore()
 const aiStore = useAiStore()
@@ -19,6 +20,8 @@ const pickerVisible = ref(false)
 const pane = computed(() => workspace.panes[props.paneId] ?? null)
 const focused = computed(() => workspace.focusedPane?.id === props.paneId)
 const title = computed(() => pane.value?.title || t('ws.paneUntitled'))
+/** 本地终端：界面必须与 SSH 会话明确区分，避免把本机命令当成远程执行 */
+const isLocal = computed(() => pane.value?.sessionType === 'local')
 
 function doSplit(axis: 'x' | 'y'): void {
   if (!workspace.splitPane(props.paneId, axis)) {
@@ -34,9 +37,16 @@ function reconnect(): void {
   void workspace.reconnectPane(props.paneId)
 }
 
+/** 本地终端退出后重新打开一条新会话（shell 不会自动重启）。 */
+function reopenLocal(): void {
+  void workspace.reopenLocalSession(props.paneId)
+}
+
 function explainSelection(text: string): void {
   const p = pane.value
   if (!p?.sessionId) return
+  // 本地终端不进入 AI 工具面（主进程也会硬拦截）
+  if (p.sessionType === 'local') return
   void aiStore.run({
     kind: 'selection-explanation',
     title: title.value,
@@ -50,6 +60,7 @@ function explainSelection(text: string): void {
 function diagnose(): void {
   const p = pane.value
   if (!p?.sessionId) return
+  if (p.sessionType === 'local') return
   void aiStore.run({
     kind: 'connection-diagnosis',
     title: title.value,
@@ -65,6 +76,7 @@ function diagnose(): void {
   <section class="pane" :class="{ focused }" @mousedown="workspace.focusPane(props.paneId)">
     <header class="pane-header">
       <span class="status-dot" :class="pane?.status ?? 'connecting'" />
+      <span v-if="isLocal" class="pane-badge">{{ t('local.badge') }}</span>
       <span class="pane-title">{{ title }}</span>
       <div class="pane-actions">
         <el-tooltip :content="t('ws.splitRight')" placement="bottom">
@@ -77,7 +89,11 @@ function diagnose(): void {
             <el-icon><Bottom /></el-icon>
           </button>
         </el-tooltip>
-        <el-tooltip v-if="pane?.sessionId" :content="t('app.reconnect')" placement="bottom">
+        <el-tooltip
+          v-if="pane?.sessionId && !isLocal"
+          :content="t('app.reconnect')"
+          placement="bottom"
+        >
           <button class="pane-btn" @click.stop="reconnect">
             <el-icon><Refresh /></el-icon>
           </button>
@@ -94,28 +110,62 @@ function diagnose(): void {
       <div v-if="!pane?.sessionId" class="pane-empty">
         <p class="pane-empty-title">{{ t('ws.paneEmpty') }}</p>
         <p class="pane-empty-desc">{{ t('ws.paneEmptyHint') }}</p>
-        <el-button type="primary" size="small" @click.stop="pickerVisible = true">
-          {{ t('ws.chooseConnection') }}
-        </el-button>
+        <div class="pane-state-actions">
+          <el-button type="primary" size="small" @click.stop="pickerVisible = true">
+            {{ t('ws.chooseConnection') }}
+          </el-button>
+          <el-button size="small" @click.stop="workspace.openLocalSessionInPane(props.paneId)">
+            {{ t('local.new') }}
+          </el-button>
+        </div>
         <PanePicker
           v-model:visible="pickerVisible"
-          @pick="(connectionId: string, name: string) => workspace.openSessionInPane(props.paneId, connectionId, name)"
+          @pick="
+            (connectionId: string, name: string) =>
+              workspace.openSessionInPane(props.paneId, connectionId, name)
+          "
+          @pick-local="workspace.openLocalSessionInPane(props.paneId)"
         />
       </div>
       <div v-else-if="pane.status === 'error'" class="pane-state error">
-        <p>{{ t('app.connectFailed', { err: pane.errorMessage }) }}</p>
+        <p>
+          {{ isLocal ? pane.errorMessage : t('app.connectFailed', { err: pane.errorMessage }) }}
+        </p>
         <div class="pane-state-actions">
-          <el-button type="primary" size="small" @click.stop="reconnect">
-            {{ t('app.reconnect') }}
-          </el-button>
-          <el-button size="small" @click.stop="diagnose">✦ {{ t('ws.aiDiagnose') }}</el-button>
+          <template v-if="isLocal">
+            <el-button type="primary" size="small" @click.stop="reopenLocal">
+              {{ t('local.reopen') }}
+            </el-button>
+            <el-button size="small" @click.stop="emit('open-settings')">
+              {{ t('local.openSettings') }}
+            </el-button>
+          </template>
+          <template v-else>
+            <el-button type="primary" size="small" @click.stop="reconnect">
+              {{ t('app.reconnect') }}
+            </el-button>
+            <el-button size="small" @click.stop="diagnose"> ✦ {{ t('ws.aiDiagnose') }} </el-button>
+          </template>
         </div>
       </div>
       <div v-else-if="pane.status === 'disconnected'" class="pane-state">
-        <p>{{ t('app.disconnected') }}</p>
-        <el-button type="primary" size="small" @click.stop="reconnect">
-          {{ t('app.reconnect') }}
-        </el-button>
+        <template v-if="isLocal">
+          <p>{{ t('local.ended') }}</p>
+          <div class="pane-state-actions">
+            <el-button type="primary" size="small" @click.stop="reopenLocal">
+              {{ t('local.reopen') }}
+            </el-button>
+            <el-button size="small" @click.stop="closePane">
+              {{ t('ws.closePane') }}
+            </el-button>
+          </div>
+        </template>
+        <template v-else>
+          <p>{{ t('app.disconnected') }}</p>
+          <el-button type="primary" size="small" @click.stop="reconnect">
+            {{ t('app.reconnect') }}
+          </el-button>
+        </template>
       </div>
       <template v-else>
         <TerminalView
@@ -173,6 +223,16 @@ function diagnose(): void {
 }
 .status-dot.error {
   background: var(--tx-danger);
+}
+.pane-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tx-accent) 18%, transparent);
+  color: var(--tx-accent);
+  font-size: 10px;
+  line-height: 15px;
+  letter-spacing: 0.3px;
 }
 .pane-title {
   flex: 1;

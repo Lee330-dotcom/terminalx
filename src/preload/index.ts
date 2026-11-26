@@ -43,6 +43,8 @@ const api: RendererApi = {
   resizeSession: (sessionId, cols, rows) =>
     ipcRenderer.send(IpcChannels.sessionResize, sessionId, cols, rows),
   listSessions: () => ipcRenderer.invoke(IpcChannels.sessionList),
+  openLocalSession: (size) => ipcRenderer.invoke(IpcChannels.localOpen, size),
+  listLocalShells: () => ipcRenderer.invoke(IpcChannels.localListShells),
   onSessionData: (cb): (() => void) => {
     const listener: (e: IpcRendererEvent, ev: SessionDataEvent) => void = (_e, ev) => cb(ev)
     ipcRenderer.on(IpcChannels.evSessionData, listener)

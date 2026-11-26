@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto'
 import { promises as fs } from 'fs'
-import { Settings, ThemeMode } from '@shared/types'
+import { LocalShellConfig, Settings, ThemeMode } from '@shared/types'
 import { isDarkColor } from '@shared/color'
 import { writeJsonAtomic } from './jsonFile'
 
@@ -25,6 +25,43 @@ export function normalizeTransferSizeLimitMB(value: unknown): number {
   return rounded
 }
 
+/** 本地终端配置的默认值：shell 留空表示按平台自动选择。 */
+export function defaultLocalShellConfig(): LocalShellConfig {
+  return { shell: '', args: [], cwd: '', env: {} }
+}
+
+/** 环境变量名必须是合法标识符，否则子进程拿不到。 */
+const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+/**
+ * 归一化本地终端配置：
+ * - shell 路径去空白，非字符串回落为空串（= 自动选择）
+ * - args 支持数组或空白分隔的字符串，统一成字符串数组
+ * - cwd 去空白
+ * - env 只保留键名合法、值为字符串的条目
+ */
+export function normalizeLocalShellConfig(value: unknown): LocalShellConfig {
+  if (typeof value !== 'object' || value === null) return defaultLocalShellConfig()
+  const raw = value as Record<string, unknown>
+  const shell = typeof raw.shell === 'string' ? raw.shell.trim() : ''
+  let args: string[] = []
+  if (Array.isArray(raw.args)) {
+    args = raw.args.filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+  } else if (typeof raw.args === 'string') {
+    args = raw.args.split(/\s+/).filter((a) => a !== '')
+  }
+  const cwd = typeof raw.cwd === 'string' ? raw.cwd.trim() : ''
+  const env: Record<string, string> = {}
+  if (typeof raw.env === 'object' && raw.env !== null) {
+    for (const [key, val] of Object.entries(raw.env as Record<string, unknown>)) {
+      if (!ENV_KEY_PATTERN.test(key)) continue
+      if (typeof val !== 'string') continue
+      env[key] = val
+    }
+  }
+  return { shell, args, cwd, env }
+}
+
 function defaultSettings(): Settings {
   return {
     mcpEnabled: true,
@@ -47,7 +84,8 @@ function defaultSettings(): Settings {
     aiBaseUrl: 'https://api.openai.com/v1',
     aiModel: '',
     aiAutoExecute: false,
-    transferSizeLimitMB: DEFAULT_TRANSFER_SIZE_LIMIT_MB
+    transferSizeLimitMB: DEFAULT_TRANSFER_SIZE_LIMIT_MB,
+    localShell: defaultLocalShellConfig()
   }
 }
 
@@ -93,7 +131,8 @@ export class SettingsStore {
         }),
         transferSizeLimitMB: normalizeTransferSizeLimitMB(
           parsed.transferSizeLimitMB ?? defaults.transferSizeLimitMB
-        )
+        ),
+        localShell: normalizeLocalShellConfig(parsed.localShell ?? defaults.localShell)
       } as Settings & { followSystemTheme?: boolean }
       delete next.followSystemTheme
       return next
@@ -114,6 +153,9 @@ export class SettingsStore {
     const next: Settings = { ...current, ...patch, mcpToken: current.mcpToken }
     if (patch.transferSizeLimitMB !== undefined) {
       next.transferSizeLimitMB = normalizeTransferSizeLimitMB(patch.transferSizeLimitMB)
+    }
+    if (patch.localShell !== undefined) {
+      next.localShell = normalizeLocalShellConfig(patch.localShell)
     }
     await writeJsonAtomic(this.file, next)
     return next
@@ -137,6 +179,7 @@ export class SettingsStore {
       transferSizeLimitMB: normalizeTransferSizeLimitMB(
         parsed.transferSizeLimitMB ?? current.transferSizeLimitMB
       ),
+      localShell: normalizeLocalShellConfig(parsed.localShell ?? current.localShell),
       mcpToken:
         typeof parsed.mcpToken === 'string' && parsed.mcpToken.length >= 16
           ? parsed.mcpToken

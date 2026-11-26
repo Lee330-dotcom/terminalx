@@ -8,6 +8,7 @@ const props = defineProps<{ visible: boolean }>()
 const emit = defineEmits<{
   'update:visible': [value: boolean]
   pick: [connectionId: string, name: string]
+  'pick-local': []
 }>()
 
 const appStore = useAppStore()
@@ -35,6 +36,12 @@ function pick(id: string, name: string): void {
   emit('pick', id, name)
   emit('update:visible', false)
 }
+
+/** 选择本地终端：不是连接，因此不走连接筛选 */
+function pickLocal(): void {
+  emit('pick-local')
+  emit('update:visible', false)
+}
 </script>
 
 <template>
@@ -46,6 +53,10 @@ function pick(id: string, name: string): void {
       :prefix-icon="Search"
       :placeholder="t('ws.pickerSearch')"
     />
+    <div class="pane-picker-local" @click.stop="pickLocal">
+      <span class="picker-dot local" />
+      <span class="picker-name">{{ t('local.new') }}</span>
+    </div>
     <ul v-if="filtered.length" class="pane-picker-list">
       <li
         v-for="conn in filtered"
@@ -75,6 +86,23 @@ function pick(id: string, name: string): void {
   border-radius: 8px;
   background: var(--tx-panel);
   box-shadow: var(--tx-shadow-lg);
+}
+.pane-picker-local {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--tx-text-2);
+  font-size: 12px;
+}
+.pane-picker-local:hover {
+  background: var(--tx-hover);
+  color: var(--tx-text);
+}
+.picker-dot.local {
+  background: var(--tx-accent);
 }
 .pane-picker-list {
   list-style: none;

@@ -109,6 +109,33 @@ export interface Settings {
   aiAutoExecute: boolean
   /** 单文件传输大小上限（MB），超过该大小的文件会被拒绝传输 */
   transferSizeLimitMB: number
+  /** 本地终端（local shell）启动配置 */
+  localShell: LocalShellConfig
+}
+
+/** 会话类型：SSH 远程会话 / 本地终端会话 */
+export type SessionType = 'ssh' | 'local'
+
+/** 本地终端启动配置（本轮只用一个默认配置，数据结构预留多 profile） */
+export interface LocalShellConfig {
+  /** shell 可执行文件路径，空串表示按平台自动选择 */
+  shell: string
+  /** 启动参数 */
+  args: string[]
+  /** 启动目录，空串表示用户 Home 目录 */
+  cwd: string
+  /** 附加环境变量（覆盖同名系统变量） */
+  env: Record<string, string>
+}
+
+/** 探测到的可用 shell */
+export interface LocalShellCandidate {
+  /** 可执行文件路径 */
+  path: string
+  /** 展示名（路径末段） */
+  label: string
+  /** 探测来源 */
+  source: 'env' | 'shells-file' | 'system' | 'windows'
 }
 
 // ---- AI 只读分析 ----
@@ -506,6 +533,8 @@ export const IpcChannels = {
   sessionReconnect: 'session:reconnect',
   sessionList: 'session:list',
   sessionStatus: 'session:status',
+  localOpen: 'local:open',
+  localListShells: 'local:list-shells',
   sftpOpen: 'sftp:open',
   sftpClose: 'sftp:close',
   sftpList: 'sftp:list',
@@ -640,6 +669,10 @@ export interface RendererApi {
   sendInput(sessionId: string, data: Uint8Array): void
   resizeSession(sessionId: string, cols: number, rows: number): void
   listSessions(): Promise<SessionInfo[]>
+  /** 打开一个本地终端会话（使用设置里的本地 shell 配置） */
+  openLocalSession(size?: { cols: number; rows: number }): Promise<SessionOpenResult>
+  /** 列出本机可用的 shell */
+  listLocalShells(): Promise<LocalShellCandidate[]>
   onSessionData(cb: (ev: SessionDataEvent) => void): () => void
   onSessionStatus(cb: (ev: SessionStatusEvent) => void): () => void
   aiStatus(): Promise<AiStatus>

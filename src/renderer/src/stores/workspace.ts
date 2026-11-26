@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { SessionStatus } from '@shared/types'
+import { SessionStatus, SessionType } from '@shared/types'
 import {
   LayoutNode,
   MAX_PANES_PER_TAB,
@@ -12,6 +12,7 @@ import {
   updateRatio
 } from '../workspace/splitTree'
 import { useSessionStore } from './sessions'
+import { t } from '../i18n'
 
 export interface PaneState {
   id: string
@@ -19,6 +20,8 @@ export interface PaneState {
   /** 未选择连接时为空态 */
   sessionId: string | null
   connectionId: string | null
+  /** 会话类型：SSH 远程会话 / 本地终端会话 */
+  sessionType: SessionType
   title: string
   status: SessionStatus
   errorMessage?: string
@@ -106,6 +109,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         tabId,
         sessionId: null,
         connectionId: null,
+        sessionType: 'ssh',
         title,
         status: 'connecting',
         errorMessage: undefined
@@ -146,6 +150,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         await this.closePaneSession(pane)
       }
       pane.connectionId = connectionId
+      pane.sessionType = 'ssh'
       pane.title = title ?? connectionId
       pane.status = 'connecting'
       pane.errorMessage = undefined
@@ -164,8 +169,47 @@ export const useWorkspaceStore = defineStore('workspace', {
       useSessionStore().recordUsage(connectionId)
     },
 
-    async closePaneSession(pane: PaneState): Promise<void> {
-      if (!pane.sessionId) return
+    /**
+     * 在指定窗格打开本地终端会话。
+     *
+     * 本地终端不是「连接」：没有 connectionId，标题固定，且不进入连接树与连接配置。
+     */
+    async openLocalSessionInPane(paneId: string, title?: string): Promise<void> {
+      const pane = this.panes[paneId]
+      if (!pane) return
+      this.ensureStatusListener()
+      if (pane.sessionId) await this.closePaneSession(pane)
+      pane.connectionId = null
+      pane.sessionType = 'local'
+      pane.title = title ?? t('local.title')
+      pane.status = 'connecting'
+      pane.errorMessage = undefined
+      try {
+        const { sessionId } = await window.api.openLocalSession()
+        pane.sessionId = sessionId
+        pane.status = 'connected'
+      } catch (err) {
+        pane.status = 'error'
+        pane.errorMessage = err instanceof Error ? err.message : String(err)
+      }
+    },
+
+    /** 新建标签并打开本地终端（命令面板、连接中心入口）。 */
+    async openLocalSession(): Promise<void> {
+      this.ensureStatusListener()
+      const tab = this.createTab(t('local.title'))
+      await this.openLocalSessionInPane(tab.focusedPaneId)
+    },
+
+    /** 本地终端退出后重新打开一条新会话（不复活旧 shell）。 */
+    async reopenLocalSession(paneId: string): Promise<void> {
+      const pane = this.panes[paneId]
+      if (!pane) return
+      if (pane.sessionId) await this.closePaneSession(pane)
+      await this.openLocalSessionInPane(paneId)
+    },
+
+    async closePaneSession(pane: PaneState): Promise<void> {      if (!pane.sessionId) return
       const sessionId = pane.sessionId
       pane.sessionId = null
       try {
@@ -215,6 +259,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         tabId: tab.id,
         sessionId: null,
         connectionId: null,
+        sessionType: 'ssh',
         title: '',
         status: 'connecting',
         errorMessage: undefined

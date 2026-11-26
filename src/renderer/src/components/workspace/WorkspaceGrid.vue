@@ -8,6 +8,8 @@ const props = defineProps<{ tabId: string }>()
 
 defineOptions({ name: 'WorkspaceGrid' })
 
+const emit = defineEmits<{ 'open-settings': [] }>()
+
 const workspace = useWorkspaceStore()
 const gridRef = ref<HTMLElement | null>(null)
 
@@ -103,13 +105,8 @@ function onDividerUp(): void {
 
 <template>
   <div ref="gridRef" class="pane-grid">
-    <div
-      v-for="{ pane, rect } in cells"
-      :key="pane.id"
-      class="grid-cell"
-      :style="cellStyle(rect)"
-    >
-      <TerminalPane :pane-id="pane.id" />
+    <div v-for="{ pane, rect } in cells" :key="pane.id" class="grid-cell" :style="cellStyle(rect)">
+      <TerminalPane :pane-id="pane.id" @open-settings="emit('open-settings')" />
     </div>
     <div
       v-for="divider in dividers"
