@@ -14,16 +14,36 @@ import {
 } from '@shared/types'
 import { ClientHandle, ConnectionManager } from './connectionManager'
 import { FindOutputParser } from './findOutput'
-import {
-  buildFindCommand,
-  isValidSearchKeyword,
-  MAX_FIND_LINES
-} from './searchCommand'
+import { buildFindCommand, isValidSearchKeyword, MAX_FIND_LINES } from './searchCommand'
 import { searchEntriesByName } from './sftpSearch'
 
 const MAX_READ_TEXT_BYTES = 1024 * 1024
-const MAX_TRANSFER_BYTES = 100 * 1024 * 1024
+/** 未注入上限设置时的兜底上限：1024 MB */
+export const DEFAULT_MAX_TRANSFER_BYTES = 1024 * 1024 * 1024
 const PROGRESS_INTERVAL_MS = 100
+
+/** 提供当前生效的单文件传输上限（字节）。 */
+export type TransferLimitProvider = () => Promise<number>
+
+/** 把字节数格式化成便于阅读的体积文本。 */
+export function formatBytes(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  const rounded = unit === 0 ? Math.round(value) : Math.round(value * 100) / 100
+  return `${rounded} ${units[unit]}`
+}
+
+/**
+ * 超过上限时的失败原因：同时给出文件实际大小与当前上限，用户能直接判断怎么改。
+ */
+export function describeSizeLimitError(total: number, limit: number): string {
+  return `文件 ${formatBytes(total)} 超过传输上限 ${formatBytes(limit)}，可在「设置 → 文件传输」中调整上限`
+}
 
 export interface TransferEventSink {
   /** 传输入队时同步广播：渲染进程据此先建条目，再收到进度/完成事件。 */
@@ -101,8 +121,22 @@ export class SftpService {
   constructor(
     private readonly ssh: ConnectionManager,
     private readonly sink: TransferEventSink,
-    private readonly searchSink?: SearchEventSink
+    private readonly searchSink?: SearchEventSink,
+    /** 单文件传输上限（字节）；未提供时使用默认上限 */
+    private readonly limitProvider?: TransferLimitProvider
   ) {}
+
+  /** 当前生效的单文件传输上限（字节）；读取失败时回落到默认值。 */
+  private async resolveLimit(): Promise<number> {
+    if (!this.limitProvider) return DEFAULT_MAX_TRANSFER_BYTES
+    try {
+      const limit = await this.limitProvider()
+      if (!Number.isFinite(limit) || limit <= 0) return DEFAULT_MAX_TRANSFER_BYTES
+      return limit
+    } catch {
+      return DEFAULT_MAX_TRANSFER_BYTES
+    }
+  }
 
   private async openSftp(
     connectionId: string
@@ -361,9 +395,7 @@ export class SftpService {
         total += tail.length
         onEntries(tail)
       }
-      console.log(
-        `[timing] find stderr: ${output.stderr.slice(0, 200)}，命中 ${total} 条`
-      )
+      console.log(`[timing] find stderr: ${output.stderr.slice(0, 200)}，命中 ${total} 条`)
       if (/command not found/i.test(output.stderr)) {
         throw new Error('远端没有 find 命令')
       }
@@ -640,6 +672,7 @@ export class SftpService {
 
   private async runTransfer(t: QueuedTransfer): Promise<TransferResult> {
     const { sftp, release } = await this.openSftp(t.connectionId)
+    const limit = await this.resolveLimit()
     let bytesTransferred = 0
     try {
       return await new Promise<TransferResult>((resolvePromise) => {
@@ -676,8 +709,8 @@ export class SftpService {
 
         if (t.direction === 'upload') {
           const total = statSync(t.localPath).size
-          if (total > MAX_TRANSFER_BYTES) {
-            finish(false, `文件超过 ${MAX_TRANSFER_BYTES / 1024 / 1024}MB 传输上限`)
+          if (total > limit) {
+            finish(false, describeSizeLimitError(total, limit))
             return
           }
           const rs = createReadStream(t.localPath)
@@ -699,8 +732,8 @@ export class SftpService {
               return
             }
             const total = attrs.size
-            if (total > MAX_TRANSFER_BYTES) {
-              finish(false, `文件超过 ${MAX_TRANSFER_BYTES / 1024 / 1024}MB 传输上限`)
+            if (total > limit) {
+              finish(false, describeSizeLimitError(total, limit))
               return
             }
             const rs = sftp.createReadStream(t.remotePath)

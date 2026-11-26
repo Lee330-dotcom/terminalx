@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Close } from '@element-plus/icons-vue'
+import { Close, CopyDocument } from '@element-plus/icons-vue'
 import { useAiStore } from '../stores/ai'
 import { useAiChatStore, ChatTimelineItem } from '../stores/aiChat'
 import { useAiChatHistoryStore } from '../stores/aiChatHistory'
@@ -9,6 +9,8 @@ import { useWorkspaceStore } from '../stores/workspace'
 import { useSettingsStore } from '../stores/settings'
 import type { CommandRisk, CommandSuggestion } from '../utils/aiCommand'
 import { renderMarkdown } from '../utils/markdown'
+import { markdownToPlainText } from '../utils/markdownText'
+import { copyToClipboard } from '../utils/clipboard'
 import { t } from '../i18n'
 
 const emit = defineEmits<{ close: []; 'open-settings': [] }>()
@@ -106,13 +108,23 @@ function canInsert(command: CommandSuggestion): boolean {
 
 async function copy(): Promise<void> {
   if (!aiStore.text) return
-  await navigator.clipboard.writeText(aiStore.text)
-  ElMessage.success('已复制')
+  const ok = await copyToClipboard(markdownToPlainText(aiStore.text))
+  if (ok) ElMessage.success(t('ai.copied'))
+  else ElMessage.warning(t('ai.copyFailed'))
+}
+
+/** 复制一条助手回复的纯文本。 */
+async function copyMessage(text: string): Promise<void> {
+  if (!text) return
+  const ok = await copyToClipboard(markdownToPlainText(text))
+  if (ok) ElMessage.success(t('ai.copied'))
+  else ElMessage.warning(t('ai.copyFailed'))
 }
 
 async function copyCommand(command: string): Promise<void> {
-  await navigator.clipboard.writeText(command)
-  ElMessage.success('命令已复制')
+  const ok = await copyToClipboard(command)
+  if (ok) ElMessage.success(t('ai.commandCopied'))
+  else ElMessage.warning(t('ai.copyFailed'))
 }
 
 function focusTerminal(): void {
@@ -386,13 +398,21 @@ function outputText(item: ChatTimelineItem): string {
             <div v-if="item.type === 'user'" class="chat-msg user">
               <div class="chat-bubble">{{ item.text }}</div>
             </div>
-            <!-- eslint-disable vue/no-v-html -- 已经过 DOMPurify 净化 -->
-            <div
-              v-else-if="item.type === 'assistant'"
-              class="chat-msg assistant markdown-body"
-              v-html="renderMarkdown(item.text ?? '')"
-            />
-            <!-- eslint-enable vue/no-v-html -->
+            <div v-else-if="item.type === 'assistant'" class="chat-msg assistant">
+              <!-- eslint-disable vue/no-v-html -- 已经过 DOMPurify 净化 -->
+              <div class="markdown-body" v-html="renderMarkdown(item.text ?? '')" />
+              <!-- eslint-enable vue/no-v-html -->
+              <el-button
+                class="chat-copy-btn"
+                size="small"
+                text
+                :disabled="!item.text"
+                @click="copyMessage(item.text ?? '')"
+              >
+                <el-icon :size="13"><CopyDocument /></el-icon>
+                {{ t('ai.copyAnswer') }}
+              </el-button>
+            </div>
             <div v-else-if="item.type === 'notice'" class="chat-notice">{{ item.text }}</div>
             <div v-else class="chat-tool" :class="`risk-${item.risk ?? 'unknown'}`">
               <div class="chat-tool-head">
@@ -502,7 +522,9 @@ function outputText(item: ChatTimelineItem): string {
       </span>
       <div class="ai-actions">
         <el-button v-if="aiStore.running" size="small" @click="aiStore.cancel()">停止</el-button>
-        <el-button size="small" :disabled="!aiStore.text" @click="copy">复制</el-button>
+        <el-button size="small" :disabled="!aiStore.text" @click="copy">
+          {{ t('ai.copyAnswer') }}
+        </el-button>
       </div>
     </footer>
     <footer v-else class="ai-footer">
@@ -521,12 +543,10 @@ function outputText(item: ChatTimelineItem): string {
     <!-- 助手对话历史 -->
     <el-drawer v-model="historyVisible" :title="t('ai.historyTitle')" size="420px" direction="rtl">
       <div class="history-toolbar">
-        <span class="history-count">{{ t('ai.historyCount', { n: chatHistory.conversations.length }) }}</span>
-        <el-button
-          size="small"
-          :disabled="!chatHistory.conversations.length"
-          @click="clearHistory"
-        >
+        <span class="history-count">{{
+          t('ai.historyCount', { n: chatHistory.conversations.length })
+        }}</span>
+        <el-button size="small" :disabled="!chatHistory.conversations.length" @click="clearHistory">
           {{ t('ai.historyClear') }}
         </el-button>
       </div>
@@ -652,6 +672,15 @@ function outputText(item: ChatTimelineItem): string {
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px dashed var(--tx-border);
+}
+/*
+ * AI 正文允许被选中文本：全局 base.css 用 body { user-select: none } 禁止误选，
+ * 但 AI 产出的结论正是用户要拿走的东西，必须能框选、能 Ctrl+C。
+ */
+.markdown-body,
+.ai-text,
+.chat-bubble {
+  user-select: text;
 }
 .markdown-body :deep(h1),
 .markdown-body :deep(h2),
@@ -962,16 +991,27 @@ function outputText(item: ChatTimelineItem): string {
   word-break: break-word;
 }
 .chat-msg.assistant {
+  position: relative;
   color: var(--tx-text-2);
   font-family: inherit;
   font-size: 12.5px;
   line-height: 1.7;
   word-break: break-word;
 }
-.chat-msg.assistant :deep(> :first-child) {
+/* 复制按钮常驻可见：hover 才出现的按钮移开鼠标就没了，用户找不到 */
+.chat-copy-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  opacity: 0.75;
+}
+.chat-copy-btn:hover {
+  opacity: 1;
+}
+.chat-msg.assistant :deep(.markdown-body > :first-child) {
   margin-top: 0;
 }
-.chat-msg.assistant :deep(> :last-child) {
+.chat-msg.assistant :deep(.markdown-body > :last-child) {
   margin-bottom: 0;
 }
 .chat-notice {

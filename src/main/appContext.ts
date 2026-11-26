@@ -123,7 +123,10 @@ export class AppContext {
         }
       }
     }
-    this.sftp = new SftpService(this.ssh, transferSink, searchSink)
+    this.sftp = new SftpService(this.ssh, transferSink, searchSink, async () => {
+      const settings = await this.settings.get()
+      return settings.transferSizeLimitMB * 1024 * 1024
+    })
 
     this.ai = new AiService(
       {

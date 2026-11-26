@@ -9,6 +9,7 @@ import {
   Download,
   EditPen,
   Files,
+  FolderOpened,
   Lock,
   MagicStick,
   Refresh,
@@ -29,6 +30,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useHostKeyStore } from '../stores/hostKeys'
 import SnippetManager from './SnippetManager.vue'
 import { t, setLang, Lang } from '../i18n'
+import { copyToClipboard } from '../utils/clipboard'
 import { DEFAULT_THEME, THEME_PRESETS, ThemePreset } from '../theme'
 
 const props = defineProps<{ visible: boolean }>()
@@ -49,6 +51,7 @@ const sections = [
   { id: 'mcp', key: 'settings.mcp', icon: Connection },
   { id: 'hostkey', key: 'hostKey.section', icon: Lock },
   { id: 'snippets', key: 'snippet.section', icon: EditPen },
+  { id: 'transfer', key: 'settings.transfer', icon: FolderOpened },
   { id: 'backup', key: 'settings.backup', icon: Files },
   { id: 'system', key: 'settings.system', icon: Setting }
 ]
@@ -128,6 +131,7 @@ const uiScale = ref(100)
 const uiFont = ref('')
 const mcpPort = ref(8080)
 const closeButtonAction = ref<'quit' | 'hide'>('hide')
+const transferSizeLimitMB = ref(1024)
 const aiBaseUrl = ref('')
 const aiModel = ref('')
 const aiKeyInput = ref('')
@@ -150,6 +154,7 @@ function syncLocalRefs(): void {
   uiFont.value = s.uiFont
   mcpPort.value = s.mcpPort
   closeButtonAction.value = s.closeButtonAction
+  transferSizeLimitMB.value = s.transferSizeLimitMB
 }
 
 async function save(patch: Partial<Omit<Settings, 'mcpToken'>>): Promise<void> {
@@ -359,14 +364,16 @@ watch(aiKeySet, () => {
 })
 
 async function copyUrl(): Promise<void> {
-  await navigator.clipboard.writeText(`http://127.0.0.1:${mcpPort.value}/mcp`)
-  ElMessage.success(t('mcp.urlCopied'))
+  const ok = await copyToClipboard(`http://127.0.0.1:${mcpPort.value}/mcp`)
+  if (ok) ElMessage.success(t('mcp.urlCopied'))
+  else ElMessage.warning(t('ai.copyFailed'))
 }
 
 async function copyToken(): Promise<void> {
   if (!settings.value) return
-  await navigator.clipboard.writeText(settings.value.mcpToken)
-  ElMessage.success(t('mcp.tokenCopied'))
+  const ok = await copyToClipboard(settings.value.mcpToken)
+  if (ok) ElMessage.success(t('mcp.tokenCopied'))
+  else ElMessage.warning(t('ai.copyFailed'))
 }
 
 async function regenerate(): Promise<void> {
@@ -443,11 +450,15 @@ function formatTime(ts: number): string {
 /** 忘记某主机的指纹：确认后删除记录，下次连接需要重新确认。 */
 async function forgetHostKey(host: string, port: number): Promise<void> {
   try {
-    await ElMessageBox.confirm(t('hostKey.forgetConfirm', { host: `${host}:${port}` }), t('hostKey.forget'), {
-      type: 'warning',
-      confirmButtonText: t('hostKey.forget'),
-      cancelButtonText: t('common.cancel')
-    })
+    await ElMessageBox.confirm(
+      t('hostKey.forgetConfirm', { host: `${host}:${port}` }),
+      t('hostKey.forget'),
+      {
+        type: 'warning',
+        confirmButtonText: t('hostKey.forget'),
+        cancelButtonText: t('common.cancel')
+      }
+    )
   } catch {
     return
   }
@@ -708,7 +719,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               <div class="setting-row">
                 <div>
                   <div class="setting-label">
-                    terminal<span class="brand-x">X</span> {{ appInfo ? `v${appInfo.version}` : '…' }}
+                    terminal<span class="brand-x">X</span>
+                    {{ appInfo ? `v${appInfo.version}` : '…' }}
                   </div>
                   <div class="setting-desc">{{ t('update.channel') }}</div>
                 </div>
@@ -1035,11 +1047,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               <div v-if="hostKeyStore.records.length === 0" class="setting-desc">
                 {{ t('hostKey.empty') }}
               </div>
-              <div v-for="record in hostKeyStore.records" :key="`${record.host}:${record.port}`" class="setting-row">
+              <div
+                v-for="record in hostKeyStore.records"
+                :key="`${record.host}:${record.port}`"
+                class="setting-row"
+              >
                 <div style="min-width: 0">
                   <div class="setting-label">
                     {{ record.host }}:{{ record.port }}
-                    <span style="color: var(--tx-text-3); font-weight: 400">（{{ record.keyType }}）</span>
+                    <span style="color: var(--tx-text-3); font-weight: 400"
+                      >（{{ record.keyType }}）</span
+                    >
                   </div>
                   <div class="setting-desc hostkey-fp">{{ record.fingerprint }}</div>
                   <div class="setting-desc">
@@ -1061,6 +1079,31 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             </div>
             <div class="settings-card">
               <SnippetManager />
+            </div>
+          </template>
+
+          <!-- 文件传输 -->
+          <template v-if="activeSection === 'transfer' && settings">
+            <div class="settings-card">
+              <div class="card-title">{{ t('transfer.section') }}</div>
+              <div class="setting-desc">{{ t('transfer.sectionDesc') }}</div>
+            </div>
+            <div class="settings-card">
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('transfer.sizeLimit') }}</div>
+                  <div class="setting-desc">{{ t('transfer.sizeLimitDesc') }}</div>
+                </div>
+                <el-input-number
+                  v-model="transferSizeLimitMB"
+                  :min="100"
+                  :max="8192"
+                  :step="128"
+                  size="small"
+                  style="width: 140px"
+                  @change="save({ transferSizeLimitMB })"
+                />
+              </div>
             </div>
           </template>
 

@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { SftpEntry, SftpSearchEvent } from '@shared/types'
 import { useTransferStore } from '../stores/transfers'
+import { copyToClipboard } from '../utils/clipboard'
 import { t } from '../i18n'
 
 const props = defineProps<{ connectionId: string }>()
@@ -443,13 +444,13 @@ async function doDownload(): Promise<void> {
   await transferStore.download(props.connectionId, item.path, joinPosix(dir, item.name))
 }
 
-function doCopyPath(): void {
+async function doCopyPath(): Promise<void> {
   closeContext()
   const item = contextMenu.value.item
   if (!item) return
-  navigator.clipboard.writeText(item.path).then(() => {
-    ElMessage.success(t('sftp.pathCopied'))
-  })
+  const ok = await copyToClipboard(item.path)
+  if (ok) ElMessage.success(t('sftp.pathCopied'))
+  else ElMessage.warning(t('ai.copyFailed'))
 }
 
 async function doDelete(): Promise<void> {
@@ -538,6 +539,19 @@ const filteredRecords = computed(() => {
 
 const hasFinishedTransfers = computed(() =>
   transferStore.transfers.some((t) => t.status !== 'running')
+)
+
+/**
+ * 传输失败主动提示：用户不用盯着进度条猜发生了什么。
+ * 失败原因来自主进程（可能是超限、权限、连接中断等），原样透出。
+ */
+watch(
+  () => transferStore.lastFailure,
+  (failure) => {
+    if (!failure) return
+    ElMessage.error(t('sftp.transferFailedToast', { name: failure.name, err: failure.error }))
+    transferStore.clearLastFailure()
+  }
 )
 
 function transferStatusLabel(status: string): string {
@@ -688,30 +702,19 @@ watch(
 
     <!-- Breadcrumb -->
     <div class="sftp-breadcrumb">
-      <button
-        class="breadcrumb-btn"
-        @click.stop="navigateTo('/')"
-      >
+      <button class="breadcrumb-btn" @click.stop="navigateTo('/')">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
           <path d="M2 3h5l2 2h5v8H2V3z" />
         </svg>
       </button>
       <span class="breadcrumb-path">
-        <span
-          class="breadcrumb-root"
-          @click.stop="navigateTo('/')"
-          >/</span
-        >
+        <span class="breadcrumb-root" @click.stop="navigateTo('/')">/</span>
         <template v-for="part in pathParts" :key="part.path">
           <span class="breadcrumb-sep">&gt;</span>
-          <span
-            class="breadcrumb-part"
-            @click.stop="navigateTo(part.path)"
-            >{{ part.name }}</span
-          >
+          <span class="breadcrumb-part" @click.stop="navigateTo(part.path)">{{ part.name }}</span>
         </template>
       </span>
-      <button class="breadcrumb-btn" @click.stop="doRefresh" :title="t('sftp.refresh')">
+      <button class="breadcrumb-btn" :title="t('sftp.refresh')" @click.stop="doRefresh">
         <svg
           width="14"
           height="14"
@@ -728,8 +731,8 @@ watch(
       <button
         class="breadcrumb-btn search-toggle"
         :class="{ active: searchOpen }"
-        @click.stop="toggleSearchBox"
         :title="searchOpen ? t('sftp.searchClose') : t('sftp.searchOpen')"
+        @click.stop="toggleSearchBox"
       >
         <svg
           width="14"
@@ -795,11 +798,7 @@ watch(
           {{ t('sftp.searchScopeRoot') }}
         </button>
       </div>
-      <button
-        v-if="searching"
-        class="search-btn stop"
-        @click.stop="stopSearch"
-      >
+      <button v-if="searching" class="search-btn stop" @click.stop="stopSearch">
         {{ t('sftp.searchStop') }}
       </button>
       <button v-else class="search-btn" @click.stop="startSearch">
@@ -844,7 +843,14 @@ watch(
             >
               <path d="M2 3h5l2 2h5v8H2V3z" />
             </svg>
-            <svg v-else width="14" height="14" viewBox="0 0 16 16" fill="currentColor" class="icon-file">
+            <svg
+              v-else
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="currentColor"
+              class="icon-file"
+            >
               <path d="M4 1h5l4 4v10H4V1z" />
             </svg>
           </span>
@@ -970,7 +976,6 @@ watch(
         <span class="transfer-size">
           {{ formatSize(tr.transferred) }}{{ tr.total > 0 ? ` / ${formatSize(tr.total)}` : '' }}
         </span>
-        <span v-if="tr.error" class="transfer-error" :title="tr.error">{{ tr.error }}</span>
         <el-button
           v-if="tr.status === 'running'"
           size="small"
@@ -988,6 +993,7 @@ watch(
         >
           {{ t('sftp.reveal') }}
         </el-button>
+        <span v-if="tr.error" class="transfer-error" :title="tr.error">{{ tr.error }}</span>
       </div>
     </div>
 
@@ -1043,8 +1049,8 @@ watch(
       <div class="ctx-sep" />
       <div
         class="ctx-item"
-        @click.stop="doDownload"
         :class="{ disabled: !contextMenu.item || contextMenu.item.isDirectory }"
+        @click.stop="doDownload"
       >
         <svg
           width="14"
@@ -1059,7 +1065,7 @@ watch(
         </svg>
         {{ t('sftp.download') }}
       </div>
-      <div class="ctx-item" @click.stop="doCopyPath" :class="{ disabled: !contextMenu.item }">
+      <div class="ctx-item" :class="{ disabled: !contextMenu.item }" @click.stop="doCopyPath">
         <svg
           width="14"
           height="14"
@@ -1076,8 +1082,8 @@ watch(
       <div class="ctx-sep" />
       <div
         class="ctx-item ctx-danger"
-        @click.stop="doDelete"
         :class="{ disabled: !contextMenu.item }"
+        @click.stop="doDelete"
       >
         <svg
           width="14"
@@ -1113,11 +1119,7 @@ watch(
           <el-radio-button value="download">{{ t('sftp.recordsFilterDownload') }}</el-radio-button>
           <el-radio-button value="upload">{{ t('sftp.recordsFilterUpload') }}</el-radio-button>
         </el-radio-group>
-        <el-button
-          size="small"
-          :disabled="!filteredRecords.length"
-          @click="clearAllRecords"
-        >
+        <el-button size="small" :disabled="!filteredRecords.length" @click="clearAllRecords">
           {{ t('sftp.recordsClear') }}
         </el-button>
       </div>
@@ -1141,6 +1143,7 @@ watch(
           <span>{{ formatSize(rec.total || rec.transferred) }}</span>
         </div>
         <div class="record-path" :title="rec.localPath">{{ rec.localPath }}</div>
+        <div v-if="rec.error" class="record-error" :title="rec.error">{{ rec.error }}</div>
         <div class="record-actions">
           <el-button
             v-if="rec.direction === 'download' && rec.status === 'done'"
@@ -1614,6 +1617,7 @@ watch(
 .transfer-item {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   font-size: 12px;
   padding: 2px 0;
@@ -1661,11 +1665,12 @@ watch(
   color: var(--tx-accent);
 }
 .transfer-error {
+  /* 失败原因独占一行完整显示：原因常被单行省略截掉，用户看不到就等于没告知 */
+  flex: 0 0 100%;
   color: var(--tx-danger);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 160px;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.5;
 }
 
 /* 传输记录 */
@@ -1730,6 +1735,13 @@ watch(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.record-error {
+  color: var(--tx-danger);
+  font-size: 11px;
+  margin-top: 2px;
+  line-height: 1.5;
+  word-break: break-word;
 }
 .record-actions {
   display: flex;

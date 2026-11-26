@@ -37,6 +37,8 @@ const MAX_LIVE_ITEMS = 50
 export const useTransferStore = defineStore('transfers', () => {
   const transfers = ref<TransferItem[]>([])
   const records = ref<TransferRecord[]>([])
+  /** 最近一次失败（不含用户主动取消），供界面主动提示用户 */
+  const lastFailure = ref<{ id: string; name: string; error: string } | null>(null)
   let subscribed = false
 
   function ensureSubscribed(): void {
@@ -70,6 +72,10 @@ export const useTransferStore = defineStore('transfers', () => {
       item.status = ev.ok ? 'done' : item.status === 'running' ? 'error' : item.status
       if (!ev.ok && ev.error === '已取消') item.status = 'canceled'
       item.error = ev.error
+      // 失败原因要让用户第一时间看到：非取消的失败记入 lastFailure，由界面弹提示
+      if (!ev.ok && item.status === 'error' && ev.error) {
+        lastFailure.value = { id: item.id, name: item.name, error: ev.error }
+      }
       void loadRecords()
     })
   }
@@ -98,6 +104,11 @@ export const useTransferStore = defineStore('transfers', () => {
     transfers.value = transfers.value.filter((t) => t.status === 'running')
   }
 
+  /** 提示已展示，清空最近失败信息，避免重复弹窗。 */
+  function clearLastFailure(): void {
+    lastFailure.value = null
+  }
+
   async function removeRecord(id: string): Promise<void> {
     await window.api.removeTransferRecord(id)
     records.value = records.value.filter((r) => r.id !== id)
@@ -113,12 +124,20 @@ export const useTransferStore = defineStore('transfers', () => {
     return window.api.revealTransferFile(localPath)
   }
 
-  async function upload(connectionId: string, localPath: string, remotePath: string): Promise<void> {
+  async function upload(
+    connectionId: string,
+    localPath: string,
+    remotePath: string
+  ): Promise<void> {
     ensureSubscribed()
     await window.api.sftpUpload(connectionId, localPath, remotePath)
   }
 
-  async function download(connectionId: string, remotePath: string, localPath: string): Promise<void> {
+  async function download(
+    connectionId: string,
+    remotePath: string,
+    localPath: string
+  ): Promise<void> {
     ensureSubscribed()
     await window.api.sftpDownload(connectionId, remotePath, localPath)
   }
@@ -132,8 +151,10 @@ export const useTransferStore = defineStore('transfers', () => {
   return {
     transfers,
     records,
+    lastFailure,
     loadRecords,
     clearFinished,
+    clearLastFailure,
     removeRecord,
     clearRecords,
     reveal,

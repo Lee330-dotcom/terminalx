@@ -43,7 +43,8 @@ const zhCN: Record<string, string> = {
   'hostKey.newTitle': '确认主机身份',
   'hostKey.newIntro': '这是第一次连接该主机，请核对指纹后再决定是否信任。',
   'hostKey.changedTitle': '主机指纹已变更',
-  'hostKey.changedWarning': '该主机的指纹与已记录的指纹不一致，可能遭到中间人攻击。请确认你确实更换过主机密钥，否则请拒绝连接。',
+  'hostKey.changedWarning':
+    '该主机的指纹与已记录的指纹不一致，可能遭到中间人攻击。请确认你确实更换过主机密钥，否则请拒绝连接。',
   'hostKey.host': '主机',
   'hostKey.keyType': '密钥类型',
   'hostKey.fingerprint': '本次指纹',
@@ -63,7 +64,8 @@ const zhCN: Record<string, string> = {
 
   // 快捷命令
   'snippet.section': '快捷命令',
-  'snippet.sectionDesc': '把常用命令存成本地快捷命令，支持分组、参数模板，并在命令面板与终端右键菜单中一键下发。',
+  'snippet.sectionDesc':
+    '把常用命令存成本地快捷命令，支持分组、参数模板，并在命令面板与终端右键菜单中一键下发。',
   'snippet.ungrouped': '未分组',
   'snippet.newSnippet': '新建快捷命令',
   'snippet.editSnippet': '编辑快捷命令',
@@ -82,7 +84,8 @@ const zhCN: Record<string, string> = {
   'snippet.paramHint': '参数占位符：{names}；执行时弹窗填参并确认最终命令',
   'snippet.paramPlaceholder': '请输入 {name}',
   'snippet.autoEnter': '自动回车',
-  'snippet.autoEnterDesc': '开启后下发命令会自动回车执行；关闭时命令只进入输入区，由你按 Enter 执行',
+  'snippet.autoEnterDesc':
+    '开启后下发命令会自动回车执行；关闭时命令只进入输入区，由你按 Enter 执行',
   'snippet.autoEnterBadge': '自动回车',
   'snippet.execute': '执行',
   'snippet.runTitle': '填参执行快捷命令',
@@ -258,6 +261,7 @@ const zhCN: Record<string, string> = {
   'sftp.recordsClear': '清空记录',
   'sftp.recordsDelete': '删除记录',
   'sftp.recordsMissing': '文件已不存在，无法定位',
+  'sftp.transferFailedToast': '{name} 传输失败：{err}',
 
   // 设置面板
   'settings.title': '设置',
@@ -266,9 +270,17 @@ const zhCN: Record<string, string> = {
   'settings.update': '软件更新',
   'settings.ai': 'AI',
   'settings.mcp': 'MCP 服务',
+  'settings.transfer': '文件传输',
   'settings.backup': '备份恢复',
   'settings.system': '系统配置',
   'settings.saveFailed': '保存失败：{err}',
+
+  // 文件传输设置
+  'transfer.section': '文件传输',
+  'transfer.sectionDesc': '控制 SFTP 上传与下载的单文件大小限制。',
+  'transfer.sizeLimit': '单文件传输上限',
+  'transfer.sizeLimitDesc': '超过该大小的文件会被拒绝传输，默认 1024 MB，可设置 100 ~ 8192 MB。',
+  'transfer.sizeLimitUnit': 'MB',
 
   // AI 只读分析
   'ai.provider': '模型服务',
@@ -341,6 +353,10 @@ const zhCN: Record<string, string> = {
   'ai.historyEmpty': '还没有历史对话，与助手聊一句就会自动留痕。',
   'ai.historyClear': '清空历史',
   'ai.historyDelete': '删除',
+  'ai.copyAnswer': '复制',
+  'ai.copied': '已复制到剪贴板',
+  'ai.commandCopied': '命令已复制',
+  'ai.copyFailed': '复制失败，请手动选中文本复制',
   'ai.readonlyNote':
     '「分析」页签为只读，不执行命令；「助手」页签通过独立 exec 通道执行命令，不会向终端写入内容；日志摘要只发送最近 300 行。',
 
@@ -495,9 +511,11 @@ const enUS: Record<string, string> = {
 
   // Host keys
   'hostKey.newTitle': 'Confirm Host Identity',
-  'hostKey.newIntro': 'This is the first connection to this host. Verify the fingerprint before trusting it.',
+  'hostKey.newIntro':
+    'This is the first connection to this host. Verify the fingerprint before trusting it.',
   'hostKey.changedTitle': 'Host Fingerprint Changed',
-  'hostKey.changedWarning': 'The host fingerprint differs from the recorded one, which may indicate a man-in-the-middle attack. Continue only if you replaced the host key on purpose.',
+  'hostKey.changedWarning':
+    'The host fingerprint differs from the recorded one, which may indicate a man-in-the-middle attack. Continue only if you replaced the host key on purpose.',
   'hostKey.host': 'Host',
   'hostKey.keyType': 'Key Type',
   'hostKey.fingerprint': 'Presented Fingerprint',
@@ -506,10 +524,12 @@ const enUS: Record<string, string> = {
   'hostKey.acceptChanged': 'Continue Anyway',
   'hostKey.reject': 'Reject and Disconnect',
   'hostKey.section': 'Host Fingerprints',
-  'hostKey.sectionDesc': 'Trusted host public key fingerprints; fingerprint changes always require explicit confirmation.',
+  'hostKey.sectionDesc':
+    'Trusted host public key fingerprints; fingerprint changes always require explicit confirmation.',
   'hostKey.empty': 'No trusted host yet',
   'hostKey.forget': 'Forget',
-  'hostKey.forgetConfirm': 'After forgetting the fingerprint of {host}, the next connection needs a new confirmation.',
+  'hostKey.forgetConfirm':
+    'After forgetting the fingerprint of {host}, the next connection needs a new confirmation.',
   'hostKey.import': 'Import known_hosts',
   'hostKey.imported': 'Imported: {imported} added, {updated} updated, {skipped} skipped',
   'hostKey.importCancelled': 'Import cancelled',
@@ -534,7 +554,8 @@ const enUS: Record<string, string> = {
   'snippet.command': 'Command',
   'snippet.commandPlaceholder': 'e.g. systemctl restart {service}',
   'snippet.description': 'Description',
-  'snippet.paramHint': 'Parameters: {names} — a dialog asks for them and confirms the final command',
+  'snippet.paramHint':
+    'Parameters: {names} — a dialog asks for them and confirms the final command',
   'snippet.paramPlaceholder': 'Enter {name}',
   'snippet.autoEnter': 'Auto Enter',
   'snippet.autoEnterDesc':
@@ -552,7 +573,8 @@ const enUS: Record<string, string> = {
   'snippet.deleted': 'Snippet deleted',
   'snippet.deleteConfirm': 'Delete snippet "{name}"?',
   'snippet.groupDeleted': 'Group deleted; its snippets moved to Ungrouped',
-  'snippet.deleteGroupConfirm': 'Delete group "{name}"? Its snippets are kept and moved to Ungrouped.',
+  'snippet.deleteGroupConfirm':
+    'Delete group "{name}"? Its snippets are kept and moved to Ungrouped.',
   'snippet.empty': 'No snippets yet — click "New Snippet" to save your frequent commands',
   'snippet.menuTitle': 'Snippets',
   'snippet.menuEmpty': 'No snippets yet — add them in Settings → Snippets',
@@ -710,6 +732,7 @@ const enUS: Record<string, string> = {
   'sftp.recordsClear': 'Clear records',
   'sftp.recordsDelete': 'Delete record',
   'sftp.recordsMissing': 'File no longer exists',
+  'sftp.transferFailedToast': '{name} transfer failed: {err}',
 
   'settings.title': 'Settings',
   'settings.searchPlaceholder': 'Search settings',
@@ -717,9 +740,18 @@ const enUS: Record<string, string> = {
   'settings.update': 'Updates',
   'settings.ai': 'AI',
   'settings.mcp': 'MCP Service',
+  'settings.transfer': 'File Transfer',
   'settings.backup': 'Backup & Restore',
   'settings.system': 'System',
   'settings.saveFailed': 'Save failed: {err}',
+
+  // File transfer settings
+  'transfer.section': 'File Transfer',
+  'transfer.sectionDesc': 'Per-file size limit for SFTP uploads and downloads.',
+  'transfer.sizeLimit': 'Max file size per transfer',
+  'transfer.sizeLimitDesc':
+    'Files larger than this are rejected. Default 1024 MB; allowed range 100 - 8192 MB.',
+  'transfer.sizeLimitUnit': 'MB',
 
   // AI analysis
   'ai.provider': 'Model Service',
@@ -795,6 +827,10 @@ const enUS: Record<string, string> = {
   'ai.historyEmpty': 'No conversations yet. Your chats with the assistant are saved automatically.',
   'ai.historyClear': 'Clear history',
   'ai.historyDelete': 'Delete',
+  'ai.copyAnswer': 'Copy',
+  'ai.copied': 'Copied to clipboard',
+  'ai.commandCopied': 'Command copied',
+  'ai.copyFailed': 'Copy failed, please select the text manually',
   'ai.readonlyNote':
     'Analysis is read-only and executes nothing. The assistant runs commands through a separate exec channel and never writes to your terminal; summaries send the latest 300 lines only.',
 

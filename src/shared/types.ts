@@ -107,6 +107,8 @@ export interface Settings {
   aiModel: string
   /** 允许助手自动执行只读白名单命令；关闭时所有命令都需要确认 */
   aiAutoExecute: boolean
+  /** 单文件传输大小上限（MB），超过该大小的文件会被拒绝传输 */
+  transferSizeLimitMB: number
 }
 
 // ---- AI 只读分析 ----

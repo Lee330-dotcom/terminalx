@@ -180,3 +180,63 @@ describe('transfers store：传输条目状态', () => {
     expect(store.transfers).toHaveLength(0)
   })
 })
+
+describe('transfers store：失败原因透出', () => {
+  it('传输失败时记录最近一次失败（文件名 + 原因）', () => {
+    const store = useTransferStore()
+    emitStart({
+      transferId: 't1',
+      direction: 'download',
+      remotePath: '/data/helink-pro.2026-11-26.73.log',
+      localPath: '/tmp/helink-pro.2026-11-26.73.log',
+      startedAt: 1000
+    })
+    emitDone({ transferId: 't1', ok: false, error: '文件 100.1 MB 超过传输上限 100 MB' })
+    expect(store.lastFailure).toEqual({
+      id: 't1',
+      name: 'helink-pro.2026-11-26.73.log',
+      error: '文件 100.1 MB 超过传输上限 100 MB'
+    })
+  })
+
+  it('成功时不产生失败提示', () => {
+    const store = useTransferStore()
+    emitStart({
+      transferId: 't1',
+      direction: 'download',
+      remotePath: '/data/a.log',
+      localPath: '/tmp/a.log',
+      startedAt: 1000
+    })
+    emitDone({ transferId: 't1', ok: true })
+    expect(store.lastFailure).toBeNull()
+  })
+
+  it('用户主动取消不产生失败提示', () => {
+    const store = useTransferStore()
+    emitStart({
+      transferId: 't1',
+      direction: 'download',
+      remotePath: '/data/a.log',
+      localPath: '/tmp/a.log',
+      startedAt: 1000
+    })
+    emitDone({ transferId: 't1', ok: false, error: '已取消' })
+    expect(store.lastFailure).toBeNull()
+  })
+
+  it('提示后清除，避免重复弹窗', () => {
+    const store = useTransferStore()
+    emitStart({
+      transferId: 't1',
+      direction: 'download',
+      remotePath: '/data/a.log',
+      localPath: '/tmp/a.log',
+      startedAt: 1000
+    })
+    emitDone({ transferId: 't1', ok: false, error: '连接中断' })
+    expect(store.lastFailure).not.toBeNull()
+    store.clearLastFailure()
+    expect(store.lastFailure).toBeNull()
+  })
+})

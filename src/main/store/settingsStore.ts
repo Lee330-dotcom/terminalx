@@ -8,9 +8,22 @@ const DEFAULT_PORT = 8080
 const DEFAULT_THEME_COLOR = '#10b981'
 const DEFAULT_BACKGROUND = '#0d0d0d'
 const DEFAULT_NAV = '#151515'
+/** 单文件传输上限默认值：1024 MB */
+export const DEFAULT_TRANSFER_SIZE_LIMIT_MB = 1024
+/** 单文件传输上限允许范围（MB） */
+export const TRANSFER_SIZE_LIMIT_RANGE = { min: 100, max: 8192 } as const
 
 /** 旧版设置：followSystemTheme 布尔已由 themeMode 三态取代。 */
 type LegacySettings = Partial<Settings> & { followSystemTheme?: boolean }
+
+/** 把传输上限收敛到允许范围内；非法值回落到默认值。 */
+export function normalizeTransferSizeLimitMB(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_TRANSFER_SIZE_LIMIT_MB
+  const rounded = Math.round(value)
+  if (rounded < TRANSFER_SIZE_LIMIT_RANGE.min) return TRANSFER_SIZE_LIMIT_RANGE.min
+  if (rounded > TRANSFER_SIZE_LIMIT_RANGE.max) return TRANSFER_SIZE_LIMIT_RANGE.max
+  return rounded
+}
 
 function defaultSettings(): Settings {
   return {
@@ -33,7 +46,8 @@ function defaultSettings(): Settings {
     language: 'zh-CN',
     aiBaseUrl: 'https://api.openai.com/v1',
     aiModel: '',
-    aiAutoExecute: false
+    aiAutoExecute: false,
+    transferSizeLimitMB: DEFAULT_TRANSFER_SIZE_LIMIT_MB
   }
 }
 
@@ -48,7 +62,11 @@ function migrateThemeMode(
   parsed: LegacySettings,
   fallback: { mode: ThemeMode; backgroundColor: string }
 ): ThemeMode {
-  if (parsed.themeMode === 'light' || parsed.themeMode === 'dark' || parsed.themeMode === 'system') {
+  if (
+    parsed.themeMode === 'light' ||
+    parsed.themeMode === 'dark' ||
+    parsed.themeMode === 'system'
+  ) {
     return parsed.themeMode
   }
   if (typeof parsed.followSystemTheme === 'boolean') {
@@ -72,7 +90,10 @@ export class SettingsStore {
         themeMode: migrateThemeMode(parsed, {
           mode: defaults.themeMode,
           backgroundColor: defaults.backgroundColor
-        })
+        }),
+        transferSizeLimitMB: normalizeTransferSizeLimitMB(
+          parsed.transferSizeLimitMB ?? defaults.transferSizeLimitMB
+        )
       } as Settings & { followSystemTheme?: boolean }
       delete next.followSystemTheme
       return next
@@ -91,6 +112,9 @@ export class SettingsStore {
   async update(patch: Partial<Omit<Settings, 'mcpToken'>>): Promise<Settings> {
     const current = await this.get()
     const next: Settings = { ...current, ...patch, mcpToken: current.mcpToken }
+    if (patch.transferSizeLimitMB !== undefined) {
+      next.transferSizeLimitMB = normalizeTransferSizeLimitMB(patch.transferSizeLimitMB)
+    }
     await writeJsonAtomic(this.file, next)
     return next
   }
@@ -110,6 +134,9 @@ export class SettingsStore {
         mode: current.themeMode,
         backgroundColor: current.backgroundColor
       }),
+      transferSizeLimitMB: normalizeTransferSizeLimitMB(
+        parsed.transferSizeLimitMB ?? current.transferSizeLimitMB
+      ),
       mcpToken:
         typeof parsed.mcpToken === 'string' && parsed.mcpToken.length >= 16
           ? parsed.mcpToken

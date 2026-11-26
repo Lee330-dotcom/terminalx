@@ -6,6 +6,7 @@ import { useAppStore } from '../stores/app'
 import { useSessionStore } from '../stores/sessions'
 import type { ConnectionFilter } from '../filter'
 import { t } from '../i18n'
+import { copyToClipboard } from '../utils/clipboard'
 import type { ConnectionWithStatus } from '@shared/types'
 
 const props = defineProps<{
@@ -106,8 +107,9 @@ async function toggleFavorite(id: string): Promise<void> {
 }
 
 async function copyHost(host: string): Promise<void> {
-  await navigator.clipboard.writeText(host)
-  ElMessage.success(t('table.addressCopied'))
+  const ok = await copyToClipboard(host)
+  if (ok) ElMessage.success(t('table.addressCopied'))
+  else ElMessage.warning(t('ai.copyFailed'))
 }
 
 function onRowCommand(c: ConnectionWithStatus, cmd: string): void {
