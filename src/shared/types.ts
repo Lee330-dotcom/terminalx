@@ -21,6 +21,11 @@ export interface ConnectionMeta {
   updatedAt: number
   /** 连接超时（毫秒），null 表示默认 15000 */
   timeoutMs: number | null
+  /**
+   * 跳板连接链（有序）：第一项是最外层入口，逐级中转到本连接。
+   * 只存连接标识，凭据仍从凭据库按连接 ID 取。
+   */
+  jumpChain: string[]
 }
 
 export interface ConnectionInput {
@@ -40,6 +45,8 @@ export interface ConnectionInput {
   color?: string
   /** 连接超时（毫秒），null/缺省表示默认 15000 */
   timeoutMs?: number | null
+  /** 跳板连接链（有序），缺省表示直连 */
+  jumpChain?: string[]
 }
 
 export interface ConnectionGroup {
@@ -136,6 +143,66 @@ export interface LocalShellCandidate {
   label: string
   /** 探测来源 */
   source: 'env' | 'shells-file' | 'system' | 'windows'
+}
+
+// ---- 端口转发 / 隧道 ----
+
+/** 隧道类型：本地转发 / 远程转发 / SOCKS5 动态转发 */
+export type TunnelType = 'local' | 'remote' | 'dynamic'
+
+/** 隧道运行状态 */
+export type TunnelStatus = 'stopped' | 'starting' | 'running' | 'error'
+
+/** 隧道定义（持久化内容） */
+export interface TunnelConfig {
+  id: string
+  name: string
+  /** 绑定的连接 ID */
+  connectionId: string
+  type: TunnelType
+  /** 监听地址：local/dynamic 为本机地址，remote 为远端地址 */
+  listenHost: string
+  /** 监听端口：0 表示由系统分配（实际端口回写到状态里） */
+  listenPort: number
+  /** 转发目标：local 为远端目标，remote 为本机目标，dynamic 由 SOCKS 客户端指定 */
+  targetHost: string
+  targetPort: number
+  /** 连接断开后自动重建 */
+  autoReconnect: boolean
+  /** 应用启动时自动拉起 */
+  autoStart: boolean
+  createdAt: number
+}
+
+/** 隧道新建/编辑入参 */
+export interface TunnelInput {
+  id?: string
+  name: string
+  connectionId: string
+  type: TunnelType
+  listenHost: string
+  listenPort: number
+  targetHost: string
+  targetPort: number
+  autoReconnect: boolean
+  autoStart: boolean
+}
+
+/** 隧道运行时状态 */
+export interface TunnelState {
+  config: TunnelConfig
+  status: TunnelStatus
+  /** 失败原因（端口占用、连接断开等） */
+  errorMessage?: string
+  /** 实际监听端口（listenPort 为 0 时是系统分配值） */
+  boundPort?: number
+  /** 上行字节数（本地 -> 远端） */
+  bytesUp: number
+  /** 下行字节数（远端 -> 本地） */
+  bytesDown: number
+  /** 当前活跃连接数 */
+  activeConnections: number
+  startedAt?: number
 }
 
 // ---- AI 只读分析 ----
@@ -578,6 +645,12 @@ export const IpcChannels = {
   snippetGroupCreate: 'snippet:group-create',
   snippetGroupRename: 'snippet:group-rename',
   snippetGroupDelete: 'snippet:group-delete',
+  tunnelList: 'tunnel:list',
+  tunnelCreate: 'tunnel:create',
+  tunnelUpdate: 'tunnel:update',
+  tunnelDelete: 'tunnel:delete',
+  tunnelStart: 'tunnel:start',
+  tunnelStop: 'tunnel:stop',
   // 主进程 -> 渲染进程事件
   evAiChunk: 'ev:ai:chunk',
   evAiDone: 'ev:ai:done',
@@ -588,7 +661,8 @@ export const IpcChannels = {
   evTransferDone: 'ev:transfer:done',
   evTransferStart: 'ev:transfer:start',
   evHostKeyPrompt: 'ev:host-key:prompt',
-  evSftpSearch: 'ev:sftp:search'
+  evSftpSearch: 'ev:sftp:search',
+  evTunnelState: 'ev:tunnel:state'
 } as const
 
 export interface SessionDataEvent {
@@ -751,4 +825,18 @@ export interface RendererApi {
   renameSnippetGroup(id: string, name: string): Promise<SnippetGroup>
   /** 删除分组（其下快捷命令回落为未分组，不删除） */
   deleteSnippetGroup(id: string): Promise<void>
+  /** 读取隧道列表（含运行状态） */
+  listTunnels(): Promise<TunnelState[]>
+  /** 新建隧道 */
+  createTunnel(input: TunnelInput): Promise<TunnelState>
+  /** 修改隧道定义（运行中的隧道会被停止，由用户重新启动） */
+  updateTunnel(id: string, input: TunnelInput): Promise<TunnelState>
+  /** 删除隧道并释放其监听 */
+  deleteTunnel(id: string): Promise<void>
+  /** 启动隧道 */
+  startTunnel(id: string): Promise<TunnelState>
+  /** 停止隧道 */
+  stopTunnel(id: string): Promise<TunnelState>
+  /** 订阅隧道状态变化 */
+  onTunnelState(cb: (state: TunnelState) => void): () => void
 }

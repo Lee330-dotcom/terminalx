@@ -75,6 +75,14 @@ export class ConnectionManager {
         client.removeListener('error', onError)
         resolvePromise(client)
       })
+      // 跳板链的中间连接由这里统一回收：最终连接一断，链路上的跳板也要关掉
+      client.once('close', () => {
+        try {
+          config.cleanup?.()
+        } catch {
+          /* 清理失败不应影响连接池状态 */
+        }
+      })
       client.connect(config)
     })
   }

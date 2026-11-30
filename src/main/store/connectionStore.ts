@@ -24,6 +24,7 @@ export class ConnectionStore {
     for (const c of data.connections) {
       if (c.favorite == null) c.favorite = false
       if (c.timeoutMs == null) c.timeoutMs = null
+      if (!Array.isArray(c.jumpChain)) c.jumpChain = []
     }
     return data
   }
@@ -56,7 +57,8 @@ export class ConnectionStore {
       favorite: false,
       createdAt: now,
       updatedAt: now,
-      timeoutMs: input.timeoutMs ?? null
+      timeoutMs: input.timeoutMs ?? null,
+      jumpChain: input.jumpChain ?? []
     }
   }
 
@@ -102,7 +104,8 @@ export class ConnectionStore {
       remark: input.remark ?? '',
       color: input.color ?? prev.color,
       updatedAt: Date.now(),
-      timeoutMs: input.timeoutMs ?? null
+      timeoutMs: input.timeoutMs ?? null,
+      jumpChain: input.jumpChain ?? []
     }
     data.connections[idx] = meta
     await this.save(data)

@@ -120,6 +120,10 @@ app.whenReady().then(() => {
   void ctx.mcp.start().catch((err) => {
     console.error('MCP 服务启动失败:', err)
   })
+  // 应用启动后拉起标记为 autoStart 的隧道；失败只记录状态，不阻塞启动
+  void ctx.tunnels.restore().catch((err) => {
+    console.error('隧道自动恢复失败:', err)
+  })
 
   createWindow()
 
@@ -141,6 +145,8 @@ app.on('before-quit', () => {
   quitting = true
   // 本地终端的 PTY 是独立进程组：退出前必须回收，否则会残留孤儿 shell
   ctx.localShells.disposeAll()
+  // 停止全部隧道监听并释放连接池引用
+  void ctx.tunnels.dispose()
 })
 
 // Quit when all windows are closed, except on macOS. There, it's common

@@ -9,6 +9,7 @@ import {
   Folder,
   FolderAdd,
   FolderOpened,
+  Link,
   MagicStick,
   Monitor,
   Plus,
@@ -24,6 +25,7 @@ import SettingsPanel from './components/SettingsPanel.vue'
 import SftpPanel from './components/SftpPanel.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import AiPanel from './components/AiPanel.vue'
+import TunnelPanel from './components/TunnelPanel.vue'
 import ImportDialog from './components/ImportDialog.vue'
 import HostKeyDialog from './components/HostKeyDialog.vue'
 import SnippetRunnerDialog from './components/SnippetRunnerDialog.vue'
@@ -72,6 +74,11 @@ const aiWidth = ref(380)
 let resizingAi = false
 let aiResizeStartX = 0
 let aiResizeStartWidth = 0
+const tunnelVisible = ref(false)
+const tunnelWidth = ref(360)
+let resizingTunnel = false
+let tunnelResizeStartX = 0
+let tunnelResizeStartWidth = 0
 
 const terminalSearchQuery = ref('')
 const terminalSearchLabel = computed(() => {
@@ -121,6 +128,34 @@ function stopAiResize(): void {
   document.body.style.cursor = ''
   window.removeEventListener('mousemove', resizeAi)
   window.removeEventListener('mouseup', stopAiResize)
+}
+
+function toggleTunnelPanel(): void {
+  tunnelVisible.value = !tunnelVisible.value
+}
+
+function startTunnelResize(event: MouseEvent): void {
+  event.preventDefault()
+  resizingTunnel = true
+  tunnelResizeStartX = event.clientX
+  tunnelResizeStartWidth = tunnelWidth.value
+  document.body.style.cursor = 'col-resize'
+  window.addEventListener('mousemove', resizeTunnel)
+  window.addEventListener('mouseup', stopTunnelResize)
+}
+
+function resizeTunnel(event: MouseEvent): void {
+  if (!resizingTunnel) return
+  const max = Math.max(320, Math.min(560, window.innerWidth - 400))
+  const next = tunnelResizeStartWidth + tunnelResizeStartX - event.clientX
+  tunnelWidth.value = Math.min(max, Math.max(280, next))
+}
+
+function stopTunnelResize(): void {
+  resizingTunnel = false
+  document.body.style.cursor = ''
+  window.removeEventListener('mousemove', resizeTunnel)
+  window.removeEventListener('mouseup', stopTunnelResize)
 }
 
 function openEdit(id: string): void {
@@ -413,6 +448,12 @@ onUnmounted(() => {
             <el-icon><Plus /></el-icon>
             新建连接
           </el-button>
+          <el-tooltip content="端口转发 / 隧道" placement="bottom">
+            <el-button class="gear-btn" text size="small" @click="toggleTunnelPanel">
+              <el-icon :size="15"><Link /></el-icon>
+              <span class="tunnel-entry-label">{{ t('tunnel.title') }}</span>
+            </el-button>
+          </el-tooltip>
           <el-tooltip content="AI 助手（分析 + 受控执行）" placement="bottom">
             <el-button class="gear-btn ai-entry-btn" text size="small" @click="toggleAiPanel">
               <el-icon :size="15"><MagicStick /></el-icon>
@@ -641,6 +682,13 @@ onUnmounted(() => {
           :width="aiWidth"
           @close="aiStore.hide()"
           @open-settings="settingsVisible = true"
+        />
+
+        <div v-if="tunnelVisible" class="tunnel-resizer" @mousedown="startTunnelResize" />
+        <TunnelPanel
+          v-if="tunnelVisible"
+          :width="tunnelWidth"
+          @close="tunnelVisible = false"
         />
       </div>
 
@@ -991,6 +1039,24 @@ onUnmounted(() => {
 .ai-resizer:hover,
 .ai-resizer:active {
   background: color-mix(in srgb, var(--tx-accent) 55%, transparent);
+}
+.tunnel-resizer {
+  width: 6px;
+  flex: 0 0 6px;
+  cursor: col-resize;
+  background: transparent;
+  z-index: 4;
+  transition: background 0.15s ease;
+}
+.tunnel-resizer:hover,
+.tunnel-resizer:active {
+  background: color-mix(in srgb, var(--tx-accent) 55%, transparent);
+}
+.tunnel-entry-label {
+  color: var(--tx-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: 3px;
 }
 .sftp-sidebar :deep(.sftp-panel) {
   border-left: none;

@@ -13,6 +13,7 @@ import { AiChatStore } from './store/aiChatStore'
 import { SafeStorageProtector } from './safeStorageProtector'
 import { ConnectionManager } from './ssh/connectionManager'
 import { SessionManager, SessionEventSink } from './ssh/sessionManager'
+import { JumpChainDeps, connectThroughChain, resolveJumpChain } from './ssh/jumpChain'
 import { AiService } from './ai/aiService'
 import { AgentService } from './ai/agentService'
 import { SftpService, SearchEventSink, TransferEventSink } from './ssh/sftpService'
@@ -20,6 +21,8 @@ import { McpService } from './mcp/mcpService'
 import { HostKeyGate } from './ssh/hostKeyGate'
 import { buildConnectConfig, SshConnectOptions } from './ssh/config'
 import { LocalShellService } from './local/localShellService'
+import { TunnelService } from './ssh/tunnelService'
+import { TunnelStore } from './store/tunnelStore'
 
 /** 应用级单例：存储与服务的统一入口。 */
 export class AppContext {
@@ -39,6 +42,8 @@ export class AppContext {
   readonly hostKeyGate: HostKeyGate
   /** 本地终端（node-pty）会话：与 SSH 会话共用数据/状态事件通道 */
   readonly localShells: LocalShellService
+  /** 端口转发隧道服务 */
+  readonly tunnels: TunnelService
 
   constructor(userDataDir: string) {
     this.settings = new SettingsStore(join(userDataDir, 'settings.json'))
@@ -51,6 +56,7 @@ export class AppContext {
     this.snippets = new SnippetStore(join(userDataDir, 'snippets.json'))
     this.transfers = new TransferStore(join(userDataDir, 'transfers.json'))
     this.aiChats = new AiChatStore(join(userDataDir, 'ai-chats.json'))
+    const tunnelStore = new TunnelStore(join(userDataDir, 'tunnels.json'))
 
     this.hostKeyGate = new HostKeyGate(this.hostKeys, (request) => {
       for (const win of BrowserWindow.getAllWindows()) {
@@ -59,13 +65,23 @@ export class AppContext {
     })
 
     this.ssh = new ConnectionManager(async (connectionId) => {
-      const meta = (await this.connections.listConnections()).find((c) => c.id === connectionId)
-      if (!meta) throw new Error(`连接不存在: ${connectionId}`)
-      return buildConnectConfig(
-        meta,
-        await this.connections.getSecret(connectionId),
-        this.hostKeyOptions(meta.host, meta.port)
-      )
+      // 跳板链：先把连接展开成完整的逐级链路，多跳时借前一跳的转发通道建连
+      const chainDeps: JumpChainDeps = {
+        listConnections: () => this.connections.listConnections(),
+        getSecret: (id) => this.connections.getSecret(id),
+        hostKeyOptions: (host, port) => this.hostKeyOptions(host, port)
+      }
+      const hops = await resolveJumpChain(connectionId, chainDeps)
+      if (hops.length <= 1) {
+        const meta = hops[0].meta
+        return buildConnectConfig(
+          meta,
+          await this.connections.getSecret(meta.id),
+          this.hostKeyOptions(meta.host, meta.port)
+        )
+      }
+      const chain = await connectThroughChain(hops, chainDeps)
+      return chain.config
     })
 
     const sink: SessionEventSink = {
@@ -88,6 +104,18 @@ export class AppContext {
 
     // 本地终端复用同一条数据/状态通道：渲染层的终端组件无需区分会话来源
     this.localShells = new LocalShellService(sink)
+
+    this.tunnels = new TunnelService(
+      this.ssh,
+      {
+        emitState: (state) => {
+          for (const win of BrowserWindow.getAllWindows()) {
+            win.webContents.send(IpcChannels.evTunnelState, state)
+          }
+        }
+      },
+      tunnelStore
+    )
 
     const transferSink: TransferEventSink = {
       emitStart: (ev) => {

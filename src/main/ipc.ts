@@ -10,7 +10,8 @@ import {
   ImportPreviewRequest,
   ProbeTarget,
   Settings,
-  SnippetInput
+  SnippetInput,
+  TunnelInput
 } from '@shared/types'
 import { AppContext } from './appContext'
 import { probeTargets } from './ssh/latencyProbe'
@@ -261,6 +262,18 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IpcChannels.snippetGroupDelete, (_e, id: string) =>
     ctx.snippets.removeGroup(id)
   )
+
+  // ---- 端口转发 / 隧道 ----
+  ipcMain.handle(IpcChannels.tunnelList, () => ctx.tunnels.list())
+  ipcMain.handle(IpcChannels.tunnelCreate, (_e, input: TunnelInput) =>
+    ctx.tunnels.create(input)
+  )
+  ipcMain.handle(IpcChannels.tunnelUpdate, (_e, id: string, input: TunnelInput) =>
+    ctx.tunnels.update(id, input)
+  )
+  ipcMain.handle(IpcChannels.tunnelDelete, (_e, id: string) => ctx.tunnels.remove(id))
+  ipcMain.handle(IpcChannels.tunnelStart, (_e, id: string) => ctx.tunnels.start(id))
+  ipcMain.handle(IpcChannels.tunnelStop, (_e, id: string) => ctx.tunnels.stop(id))
 
   // ---- 传输记录 ----
   ipcMain.handle(IpcChannels.transferRecordsList, () => ctx.transfers.list())

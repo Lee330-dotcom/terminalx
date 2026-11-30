@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { AuthType, ConnectionInput } from '@shared/types'
 import { useAppStore } from '../stores/app'
@@ -34,7 +34,8 @@ const form = reactive({
   passphrase: '',
   remark: '',
   color: '#10b981',
-  timeoutMs: null as number | null
+  timeoutMs: null as number | null,
+  jumpChain: [] as string[]
 })
 
 const isEdit = (): boolean => props.connectionId !== ''
@@ -58,7 +59,8 @@ watch(
       passphrase: '',
       remark: '',
       color: '#10b981',
-      timeoutMs: null
+      timeoutMs: null,
+      jumpChain: []
     })
     const sourceId = props.connectionId || props.cloneFromId
     if (sourceId) {
@@ -73,9 +75,14 @@ watch(
         form.remark = conn.remark
         form.color = conn.color
         form.timeoutMs = conn.timeoutMs
+        form.jumpChain = (conn.jumpChain ?? []).slice()
       }
     }
   }
+)
+
+const jumpChainOptions = computed(() =>
+  store.connections.filter((c) => c.id !== props.connectionId && c.id !== props.cloneFromId)
 )
 
 async function pickKeyFile(): Promise<void> {
@@ -93,7 +100,8 @@ function buildInput(): ConnectionInput {
     authType: form.authType,
     remark: form.remark,
     color: form.color,
-    timeoutMs: form.timeoutMs
+    timeoutMs: form.timeoutMs,
+    jumpChain: form.jumpChain.length ? form.jumpChain : undefined
   }
   if (form.authType === 'password') {
     // 编辑时留空表示不修改已有密码
@@ -272,6 +280,35 @@ async function test(): Promise<void> {
               style="width: 100%"
             />
           </el-form-item>
+          <el-form-item :label="t('jumpChain.title')">
+            <el-select
+              v-model="form.jumpChain"
+              multiple
+              collapse-tags
+              collapse-tags-tooltip
+              :placeholder="t('jumpChain.empty')"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="conn in jumpChainOptions"
+                :key="conn.id"
+                :label="conn.name"
+                :value="conn.id"
+              />
+            </el-select>
+            <div class="form-hint">{{ t('jumpChain.hint') }}</div>
+            <div v-if="form.jumpChain.length" class="jump-chain-order">
+              <el-tag
+                v-for="(id, idx) in form.jumpChain"
+                :key="id"
+                size="small"
+                type="info"
+                effect="plain"
+              >
+                {{ t('jumpChain.order', { n: idx + 1 }) }} · {{ store.connections.find((c) => c.id === id)?.name ?? id }}
+              </el-tag>
+            </div>
+          </el-form-item>
           <el-form-item :label="t('form.colorTag')">
             <el-color-picker v-model="form.color" />
           </el-form-item>
@@ -373,5 +410,12 @@ async function test(): Promise<void> {
 .dialog-footer-right {
   display: flex;
   gap: 6px;
+}
+
+.jump-chain-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
 }
 </style>

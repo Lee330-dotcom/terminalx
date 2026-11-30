@@ -13,7 +13,8 @@ import {
   SftpSearchEvent,
   TransferProgressEvent,
   TransferDoneEvent,
-  TransferStartEvent
+  TransferStartEvent,
+  TunnelState
 } from '../shared/types'
 
 const api: RendererApi = {
@@ -146,7 +147,20 @@ const api: RendererApi = {
   deleteSnippet: (id) => ipcRenderer.invoke(IpcChannels.snippetDelete, id),
   createSnippetGroup: (name) => ipcRenderer.invoke(IpcChannels.snippetGroupCreate, name),
   renameSnippetGroup: (id, name) => ipcRenderer.invoke(IpcChannels.snippetGroupRename, id, name),
-  deleteSnippetGroup: (id) => ipcRenderer.invoke(IpcChannels.snippetGroupDelete, id)
+  deleteSnippetGroup: (id) => ipcRenderer.invoke(IpcChannels.snippetGroupDelete, id),
+
+  // ---- 端口转发 / 隧道 ----
+  listTunnels: () => ipcRenderer.invoke(IpcChannels.tunnelList),
+  createTunnel: (input) => ipcRenderer.invoke(IpcChannels.tunnelCreate, input),
+  updateTunnel: (id, input) => ipcRenderer.invoke(IpcChannels.tunnelUpdate, id, input),
+  deleteTunnel: (id) => ipcRenderer.invoke(IpcChannels.tunnelDelete, id),
+  startTunnel: (id) => ipcRenderer.invoke(IpcChannels.tunnelStart, id),
+  stopTunnel: (id) => ipcRenderer.invoke(IpcChannels.tunnelStop, id),
+  onTunnelState: (cb): (() => void) => {
+    const listener: (e: IpcRendererEvent, ev: TunnelState) => void = (_e, ev) => cb(ev)
+    ipcRenderer.on(IpcChannels.evTunnelState, listener)
+    return () => ipcRenderer.removeListener(IpcChannels.evTunnelState, listener)
+  }
 }
 
 if (process.contextIsolated) {

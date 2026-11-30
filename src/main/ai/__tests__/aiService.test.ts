@@ -20,7 +20,8 @@ const META: ConnectionMeta = {
   favorite: false,
   createdAt: 0,
   updatedAt: 0,
-  timeoutMs: null
+  timeoutMs: null,
+  jumpChain: []
 }
 
 interface Harness {

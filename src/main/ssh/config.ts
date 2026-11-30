@@ -13,6 +13,11 @@ export interface SshConnectConfig extends ConnectConfig {
    * 这里用读取器把原因换成用户能看懂的文案。
    */
   hostKeyFailure?: () => Error | undefined
+  /**
+   * 连接关闭时的清理钩子。
+   * 跳板链建链时，中间跳板连接不属于连接池，需要在最终连接结束后一并回收。
+   */
+  cleanup?: () => void
 }
 
 export interface SshConnectOptions {
@@ -90,7 +95,8 @@ export async function buildConnectConfigFromInput(
     favorite: false,
     createdAt: 0,
     updatedAt: 0,
-    timeoutMs: input.timeoutMs ?? null
+    timeoutMs: input.timeoutMs ?? null,
+    jumpChain: input.jumpChain ?? []
   }
   return buildConnectConfig(meta, secret, options)
 }
