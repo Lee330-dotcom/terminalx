@@ -382,6 +382,10 @@ defineExpose({ fit: safeFit })
   height: 100%;
   padding: 4px;
 }
+/* xterm.css 的视口默认底色是黑色，浅色主题下内边距环形区域会露出黑边 */
+.terminal-container :deep(.xterm .xterm-viewport) {
+  background-color: var(--tx-card);
+}
 .command-hints {
   position: absolute;
   top: 12px;
