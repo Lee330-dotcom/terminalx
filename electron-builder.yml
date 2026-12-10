@@ -27,6 +27,8 @@ mac:
 dmg:
   artifactName: ${name}-${version}.${ext}
 nsis:
+  # 与 v1.0.0 起的发布资产命名保持一致：terminalX.Setup.<version>.exe
+  artifactName: ${productName}.Setup.${version}.${ext}
   # 向导式安装：先选目录再安装，而不是一键静默装到默认路径
   oneClick: false
   allowToChangeInstallationDirectory: true

@@ -10,10 +10,10 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| macOS (Apple Silicon) | [terminalx-1.1.0.dmg](https://github.com/Lee330-dotcom/terminalx/releases/download/v1.1.0/terminalx-1.1.0.dmg) | 拖入「应用程序」即可 |
-| Windows (x64) | [terminalX.Setup.1.1.0.exe](https://github.com/Lee330-dotcom/terminalx/releases/download/v1.1.0/terminalX.Setup.1.1.0.exe) | 向导式安装，可自选目录 |
+| macOS (Apple Silicon) | [terminalx-1.2.0.dmg](https://github.com/Lee330-dotcom/terminalx/releases/download/v1.2.0/terminalx-1.2.0.dmg) | 拖入「应用程序」即可 |
+| Windows (x64) | [terminalX.Setup.1.2.0.exe](https://github.com/Lee330-dotcom/terminalx/releases/download/v1.2.0/terminalX.Setup.1.2.0.exe) | 向导式安装，可自选目录 |
 
-全部历史版本见 [Releases 页面](https://github.com/Lee330-dotcom/terminalx/releases)。macOS 包未做开发者签名，首次打开需在「系统设置 → 隐私与安全性」中放行。也可以按下面的[打包](#打包构建)步骤自行构建。
+全部历史版本见 [Releases 页面](https://github.com/Lee330-dotcom/terminalx/releases)。macOS 包未做开发者签名，首次打开需在「系统设置 → 隐私与安全性」中放行。安装过旧版本的可以直接在「设置 → 软件更新」里检查更新，也可以按下面的[打包](#打包构建)步骤自行构建。
 
 ## 功能特性
 
@@ -23,6 +23,7 @@
 - **多标签 + 分屏**：一个工作区里开多个终端标签，单个标签可再分屏成多个窗格
 - 连接管理：分组、收藏、延迟探测、批量导入（堡垒机 / 模板两种格式）
 - 凭据安全存储：主密钥由 Electron safeStorage（macOS 上为 Keychain）托管，各凭据使用 AES-256-GCM 加密落盘（`src/main/store/credentialVault.ts`）
+- **密钥认证**：支持密码与私钥两种验证方式，可扫描 `~/.ssh` 已有密钥、在应用内生成 RSA 4096 / ed25519 密钥对，或直接粘贴私钥内容
 - **主机指纹校验**：按 OpenSSH known_hosts 语义记录并校验主机公钥，指纹变化时弹窗确认，支持导入已有 known_hosts
 
 ### SFTP 文件工作区
@@ -59,13 +60,20 @@
 | `sftp_upload` | 上传文件到远程主机 |
 | `sftp_download` | 从远程主机下载文件 |
 
-服务端口与令牌在「设置 → MCP」中配置，可一键启停、导出/导入设置。
+服务端口与令牌在「设置 → MCP」中配置，可一键启停、导出/导入设置。外部客户端调用 `exec_command` 执行写操作时会弹出全局确认框，人工批准后才执行；确认超时时间同样在「设置 → MCP」中调整。
 
 ### 界面
 
 - 浅色 / 深色 / 跟随系统三种外观模式，终端配色与界面同步切换
+- **界面皮肤**：经典、纸墨 Winc、深空 Termius 三套皮肤，一键切换整套视觉风格（配套 4 组主题预设）
 - 主题色、背景色、导航栏颜色、界面字体、窗口透明度、界面缩放均可配置
 - 界面语言支持简体中文与英文
+
+### 软件更新
+
+- 「设置 → 软件更新」一键检查新版本，确认后自动下载、校验并安装
+- 检查与下载按 GitHub API → releases.atom → 公共加速通道逐级回退，GitHub 直连受限时仍可更新
+- macOS 自动替换应用并重启，Windows 拉起安装向导；全部通道不可用时支持打开下载页或选择本地安装包离线安装
 
 ## 技术栈
 
