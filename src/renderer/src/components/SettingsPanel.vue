@@ -3,7 +3,6 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Brush,
-  Check,
   Close,
   Connection,
   Download,
@@ -35,6 +34,8 @@ import { storeToRefs } from 'pinia'
 import { useSettingsStore } from '../stores/settings'
 import { useHostKeyStore } from '../stores/hostKeys'
 import SnippetManager from './SnippetManager.vue'
+import SettingsGroup from './SettingsGroup.vue'
+import SettingsSegmented from './SettingsSegmented.vue'
 import { t, setLang, Lang } from '../i18n'
 import { copyToClipboard } from '../utils/clipboard'
 import { DEFAULT_THEME, THEME_PRESETS, ThemePreset } from '../theme'
@@ -576,15 +577,11 @@ async function downloadUpdate(): Promise<void> {
 async function confirmInstall(): Promise<void> {
   const version = updateInfo.value?.latestVersion ?? ''
   try {
-    await ElMessageBox.confirm(
-      t('update.installConfirm', { version }),
-      t('update.installTitle'),
-      {
-        type: 'info',
-        confirmButtonText: t('update.installNow'),
-        cancelButtonText: t('update.later')
-      }
-    )
+    await ElMessageBox.confirm(t('update.installConfirm', { version }), t('update.installTitle'), {
+      type: 'info',
+      confirmButtonText: t('update.installNow'),
+      cancelButtonText: t('update.later')
+    })
   } catch {
     return
   }
@@ -772,9 +769,13 @@ onUnmounted(() => {
 
       <div class="settings-content">
         <header class="settings-header">
-          <span class="header-title">
-            {{ t(sections.find((s) => s.id === activeSection)?.key ?? '') }}
-          </span>
+          <div class="breadcrumbs">
+            <span>{{ t('settings.title') }}</span>
+            <span class="breadcrumb-separator">›</span>
+            <strong class="header-title">
+              {{ t(sections.find((s) => s.id === activeSection)?.key ?? '') }}
+            </strong>
+          </div>
           <div class="header-actions">
             <el-button v-if="activeSection === 'theme'" size="small" text @click="restoreDefault">
               {{ t('theme.restoreDefault') }}
@@ -786,43 +787,56 @@ onUnmounted(() => {
         </header>
 
         <div class="settings-scroll">
-          <!-- 主题界面 -->
+          <!-- 外观设置：按「外观 / 配色 / 界面细节」分组，组内使用连续选项行。 -->
           <template v-if="activeSection === 'theme' && settings">
-            <div class="settings-card">
-              <div class="card-title">{{ t('theme.skin') }}</div>
-              <div class="setting-desc">{{ t('theme.skinDesc') }}</div>
-              <el-radio-group
-                :model-value="settings.uiSkin"
-                @change="(v) => applySkin(v as UiSkin)"
-              >
-                <el-radio-button value="default">{{ t('theme.skinDefault') }}</el-radio-button>
-                <el-radio-button value="winc">{{ t('theme.skinWinc') }}</el-radio-button>
-                <el-radio-button value="termius">{{ t('theme.skinTermius') }}</el-radio-button>
-              </el-radio-group>
-            </div>
+            <SettingsGroup :title="t('settings.appearanceGroup')">
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-label">{{ t('theme.skin') }}</div>
+                  <div class="setting-desc">{{ t('theme.skinDesc') }}</div>
+                </div>
+                <SettingsSegmented
+                  :model-value="settings.uiSkin"
+                  :ariaLabel="t('theme.skin')"
+                  :options="[
+                    { value: 'default', label: t('theme.skinDefault') },
+                    { value: 'winc', label: t('theme.skinWinc') },
+                    { value: 'termius', label: t('theme.skinTermius') }
+                  ]"
+                  @update:model-value="(v) => applySkin(v as UiSkin)"
+                />
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-label">{{ t('theme.appearance') }}</div>
+                  <div class="setting-desc">{{ t('theme.appearanceDesc') }}</div>
+                </div>
+                <SettingsSegmented
+                  :model-value="settings.themeMode"
+                  :ariaLabel="t('theme.appearance')"
+                  :options="[
+                    { value: 'light', label: t('theme.modeLight') },
+                    { value: 'dark', label: t('theme.modeDark') },
+                    { value: 'system', label: t('theme.modeSystem') }
+                  ]"
+                  @update:model-value="(v) => save({ themeMode: v as ThemeMode })"
+                />
+              </div>
+            </SettingsGroup>
 
-            <div class="settings-card">
-              <div class="card-title">{{ t('theme.appearance') }}</div>
-              <div class="setting-desc">{{ t('theme.appearanceDesc') }}</div>
-              <el-radio-group
-                :model-value="settings.themeMode"
-                @change="(v) => save({ themeMode: v as ThemeMode })"
-              >
-                <el-radio-button value="light">{{ t('theme.modeLight') }}</el-radio-button>
-                <el-radio-button value="dark">{{ t('theme.modeDark') }}</el-radio-button>
-                <el-radio-button value="system">{{ t('theme.modeSystem') }}</el-radio-button>
-              </el-radio-group>
-            </div>
-
-            <div class="settings-card">
-              <div class="card-title">{{ t('theme.bgPresets') }}</div>
-              <div class="setting-desc">{{ t('theme.bgPresetsDesc') }}</div>
-              <div class="preset-grid">
-                <div
+            <SettingsGroup
+              :title="t('theme.bgPresets')"
+              :description="t('theme.bgPresetsDesc')"
+              flush
+            >
+              <div class="theme-preset-grid">
+                <button
                   v-for="p in THEME_PRESETS"
                   :key="p.id"
-                  class="preset-tile"
+                  type="button"
+                  class="theme-preset"
                   :class="{ active: isPresetActive(p) }"
+                  :aria-pressed="isPresetActive(p)"
                   @click="
                     save({
                       themeColor: p.themeColor,
@@ -832,91 +846,89 @@ onUnmounted(() => {
                     })
                   "
                 >
-                  <div class="preset-preview" :style="{ background: p.backgroundColor }">
-                    <span class="preset-nav" :style="{ background: p.navColor }" />
-                    <span class="preset-dot" :style="{ background: p.themeColor }" />
-                  </div>
-                  <span class="preset-name">{{ t('preset.' + p.id) }}</span>
-                </div>
+                  <span class="theme-preset-swatch" :style="{ background: p.backgroundColor }">
+                    <span :style="{ background: p.themeColor }" />
+                  </span>
+                  <span>{{ t('preset.' + p.id) }}</span>
+                </button>
               </div>
-            </div>
+            </SettingsGroup>
 
-            <div class="settings-card">
-              <div class="card-title">{{ t('theme.themeColor') }}</div>
-              <div class="setting-desc">{{ t('theme.themeColorDesc') }}</div>
-              <div class="swatch-row">
-                <div
-                  v-for="c in themePresets"
-                  :key="c"
-                  class="swatch"
-                  :class="{ active: settings.themeColor === c }"
-                  :style="{ background: c }"
-                  @click="save({ themeColor: c })"
-                >
-                  <el-icon v-if="settings.themeColor === c" :size="13" color="var(--tx-text)">
-                    <Check />
-                  </el-icon>
-                </div>
-                <el-color-picker
-                  :model-value="settings.themeColor"
-                  @change="(v) => v && save({ themeColor: v })"
-                />
-                <span class="color-value">{{ settings.themeColor }}</span>
-              </div>
-            </div>
-
-            <div class="settings-card">
-              <div class="card-title">{{ t('theme.bgColor') }}</div>
-              <div class="setting-desc">{{ t('theme.bgColorDesc') }}</div>
-              <div class="swatch-row">
-                <div
-                  v-for="c in bgPresets"
-                  :key="c"
-                  class="swatch"
-                  :class="{ active: settings.backgroundColor === c }"
-                  :style="{ background: c }"
-                  @click="save({ backgroundColor: c, themeMode: modeForColor(c) })"
-                >
-                  <el-icon v-if="settings.backgroundColor === c" :size="13" color="var(--tx-text)">
-                    <Check />
-                  </el-icon>
-                </div>
-                <el-color-picker
-                  :model-value="settings.backgroundColor"
-                  @change="(v) => v && save({ backgroundColor: v, themeMode: modeForColor(v) })"
-                />
-                <span class="color-value">{{ settings.backgroundColor }}</span>
-              </div>
-            </div>
-
-            <div class="settings-card">
-              <div class="card-title">{{ t('theme.navColor') }}</div>
-              <div class="setting-desc">{{ t('theme.navColorDesc') }}</div>
-              <div class="swatch-row">
-                <div
-                  v-for="c in themePresets"
-                  :key="c"
-                  class="swatch"
-                  :class="{ active: settings.navColor === c }"
-                  :style="{ background: c }"
-                  @click="save({ navColor: c })"
-                >
-                  <el-icon v-if="settings.navColor === c" :size="13" color="var(--tx-text)">
-                    <Check />
-                  </el-icon>
-                </div>
-                <el-color-picker
-                  :model-value="settings.navColor"
-                  @change="(v) => v && save({ navColor: v })"
-                />
-                <span class="color-value">{{ settings.navColor }}</span>
-              </div>
-            </div>
-
-            <div class="settings-card">
-              <div class="card-title">{{ t('theme.ui') }}</div>
+            <SettingsGroup :title="t('settings.customColors')">
               <div class="setting-row">
-                <div>
+                <div class="setting-copy">
+                  <div class="setting-label">{{ t('theme.themeColor') }}</div>
+                  <div class="setting-desc">{{ t('theme.themeColorDesc') }}</div>
+                </div>
+                <div class="swatch-row">
+                  <button
+                    v-for="c in themePresets"
+                    :key="c"
+                    type="button"
+                    class="swatch"
+                    :class="{ active: settings.themeColor === c }"
+                    :style="{ background: c }"
+                    :aria-label="c"
+                    @click="save({ themeColor: c })"
+                  />
+                  <el-color-picker
+                    :model-value="settings.themeColor"
+                    @change="(v) => v && save({ themeColor: v })"
+                  />
+                  <span class="color-value">{{ settings.themeColor }}</span>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-label">{{ t('theme.bgColor') }}</div>
+                  <div class="setting-desc">{{ t('theme.bgColorDesc') }}</div>
+                </div>
+                <div class="swatch-row">
+                  <button
+                    v-for="c in bgPresets"
+                    :key="c"
+                    type="button"
+                    class="swatch"
+                    :class="{ active: settings.backgroundColor === c }"
+                    :style="{ background: c }"
+                    :aria-label="c"
+                    @click="save({ backgroundColor: c, themeMode: modeForColor(c) })"
+                  />
+                  <el-color-picker
+                    :model-value="settings.backgroundColor"
+                    @change="(v) => v && save({ backgroundColor: v, themeMode: modeForColor(v) })"
+                  />
+                  <span class="color-value">{{ settings.backgroundColor }}</span>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-label">{{ t('theme.navColor') }}</div>
+                  <div class="setting-desc">{{ t('theme.navColorDesc') }}</div>
+                </div>
+                <div class="swatch-row">
+                  <button
+                    v-for="c in themePresets"
+                    :key="c"
+                    type="button"
+                    class="swatch"
+                    :class="{ active: settings.navColor === c }"
+                    :style="{ background: c }"
+                    :aria-label="c"
+                    @click="save({ navColor: c })"
+                  />
+                  <el-color-picker
+                    :model-value="settings.navColor"
+                    @change="(v) => v && save({ navColor: v })"
+                  />
+                  <span class="color-value">{{ settings.navColor }}</span>
+                </div>
+              </div>
+            </SettingsGroup>
+
+            <SettingsGroup :title="t('theme.ui')">
+              <div class="setting-row">
+                <div class="setting-copy">
                   <div class="setting-label">{{ t('theme.uiFont') }}</div>
                   <div class="setting-desc">{{ t('theme.uiFontDesc') }}</div>
                 </div>
@@ -935,7 +947,7 @@ onUnmounted(() => {
                 </el-select>
               </div>
               <div class="setting-row">
-                <div>
+                <div class="setting-copy">
                   <div class="setting-label">{{ t('theme.opacity') }}</div>
                   <div class="setting-desc">{{ t('theme.opacityDesc') }}</div>
                 </div>
@@ -951,7 +963,7 @@ onUnmounted(() => {
                 </div>
               </div>
               <div class="setting-row">
-                <div>
+                <div class="setting-copy">
                   <div class="setting-label">{{ t('theme.scale') }}</div>
                   <div class="setting-desc">{{ t('theme.scaleDesc') }}</div>
                 </div>
@@ -967,13 +979,12 @@ onUnmounted(() => {
                   <span class="slider-value">{{ uiScale }}%</span>
                 </div>
               </div>
-            </div>
+            </SettingsGroup>
           </template>
 
           <!-- 软件更新 -->
           <template v-if="activeSection === 'update'">
-            <div class="settings-card">
-              <div class="card-title">{{ t('update.currentVersion') }}</div>
+            <SettingsGroup :title="t('update.currentVersion')">
               <div class="setting-row">
                 <div>
                   <div class="setting-label">
@@ -999,9 +1010,7 @@ onUnmounted(() => {
               <div v-if="updatePhase === 'downloading'" class="update-progress">
                 <el-progress :percentage="updatePercent" :stroke-width="8" />
                 <div class="setting-desc">
-                  {{
-                    t('update.downloadingDesc', { version: updateInfo?.latestVersion ?? '' })
-                  }}
+                  {{ t('update.downloadingDesc', { version: updateInfo?.latestVersion ?? '' }) }}
                 </div>
               </div>
               <div v-else-if="updatePhase === 'downloaded'" class="update-ready">
@@ -1031,20 +1040,17 @@ onUnmounted(() => {
                   </el-button>
                 </div>
               </div>
-            </div>
-            <div v-if="updateInfo?.hasUpdate" class="settings-card">
-              <div class="card-title">
-                {{ t('update.whatsNew', { version: updateInfo.latestVersion }) }}
-              </div>
+            </SettingsGroup>
+            <SettingsGroup
+              v-if="updateInfo?.hasUpdate"
+              :title="t('update.whatsNew', { version: updateInfo.latestVersion })"
+            >
               <div v-if="updateInfo.releasedAt" class="setting-desc">
                 {{ updateInfo.releasedAt.slice(0, 10) }}
               </div>
-              <pre class="release-notes">{{
-                updateInfo.releaseNotes || t('update.noNotes')
-              }}</pre>
-            </div>
-            <div class="settings-card">
-              <div class="card-title">{{ t('update.log') }}</div>
+              <pre class="release-notes">{{ updateInfo.releaseNotes || t('update.noNotes') }}</pre>
+            </SettingsGroup>
+            <SettingsGroup :title="t('update.log')">
               <div v-for="item in changelog" :key="item.version" class="changelog-item">
                 <div class="changelog-head">
                   <span class="changelog-version">{{ item.version }}</span>
@@ -1054,13 +1060,12 @@ onUnmounted(() => {
                   <li v-for="line in item.items" :key="line">{{ line }}</li>
                 </ul>
               </div>
-            </div>
+            </SettingsGroup>
           </template>
 
           <!-- MCP 服务 -->
           <template v-if="activeSection === 'mcp' && settings">
-            <div class="settings-card">
-              <div class="card-title">{{ t('mcp.basic') }}</div>
+            <SettingsGroup :title="t('mcp.basic')">
               <div class="setting-row">
                 <div>
                   <div class="setting-label">{{ t('mcp.enable') }}</div>
@@ -1124,18 +1129,14 @@ onUnmounted(() => {
                   </el-button>
                 </div>
               </div>
-            </div>
+            </SettingsGroup>
 
-            <div class="settings-card">
-              <div class="card-title-row">
-                <span class="card-title">{{ t('mcp.tools') }}</span>
+            <SettingsGroup :title="t('mcp.tools')" :description="t('mcp.toolsDesc')">
+              <template #actions>
                 <span class="tool-count">
                   {{ t('mcp.enabledCount', { n: enabledToolCount, total: 7 }) }}
                 </span>
-              </div>
-              <div class="setting-desc" style="margin-bottom: 6px">
-                {{ t('mcp.toolsDesc') }}
-              </div>
+              </template>
               <div v-for="group in toolGroups" :key="group.nameKey">
                 <div class="tool-group-name">{{ t(group.nameKey) }}</div>
                 <div v-for="tool in group.tools" :key="tool.name" class="tool-row">
@@ -1149,16 +1150,12 @@ onUnmounted(() => {
                   />
                 </div>
               </div>
-            </div>
+            </SettingsGroup>
           </template>
 
           <!-- AI 只读分析 -->
           <template v-if="activeSection === 'ai' && settings">
-            <div class="settings-card">
-              <div class="card-title">{{ t('ai.provider') }}</div>
-              <div class="setting-desc" style="margin-bottom: 8px">
-                {{ t('ai.providerDesc') }}
-              </div>
+            <SettingsGroup :title="t('ai.provider')" :description="t('ai.providerDesc')">
               <div class="setting-row">
                 <div>
                   <div class="setting-label">{{ t('ai.baseUrl') }}</div>
@@ -1204,9 +1201,6 @@ onUnmounted(() => {
               <div v-if="aiModelsError" class="models-error">
                 {{ t('ai.modelsFailed', { err: aiModelsError }) }}
               </div>
-            </div>
-
-            <div class="settings-card">
               <div class="setting-row">
                 <div>
                   <div class="setting-label">{{ t('ai.autoExecute') }}</div>
@@ -1217,13 +1211,12 @@ onUnmounted(() => {
                   @change="(v) => save({ aiAutoExecute: v as boolean })"
                 />
               </div>
-            </div>
+            </SettingsGroup>
 
-            <div class="settings-card">
-              <div class="card-title">{{ t('ai.key') }}</div>
-              <div class="setting-desc" style="margin-bottom: 8px">
-                {{ aiKeySet ? t('ai.keySaved') : t('ai.keyMissing') }}
-              </div>
+            <SettingsGroup
+              :title="t('ai.key')"
+              :description="aiKeySet ? t('ai.keySaved') : t('ai.keyMissing')"
+            >
               <div class="token-row">
                 <el-input
                   v-model="aiKeyInput"
@@ -1244,15 +1237,11 @@ onUnmounted(() => {
                   {{ t('ai.clearKey') }}
                 </el-button>
               </div>
-            </div>
+            </SettingsGroup>
 
-            <div class="settings-card">
+            <SettingsGroup :title="t('ai.test')" :description="t('ai.testDesc')">
               <div class="setting-row">
-                <div>
-                  <div class="setting-label">{{ t('ai.test') }}</div>
-                  <div class="setting-desc">{{ t('ai.testDesc') }}</div>
-                </div>
-                <div class="test-actions">
+                <div class="test-actions align-right">
                   <el-button size="small" :loading="aiTesting" @click="testAi">
                     {{ t('ai.testBtn') }}
                   </el-button>
@@ -1272,16 +1261,15 @@ onUnmounted(() => {
               <div class="diagnose-hint" :class="{ passed: aiTestPassed }">
                 {{ aiTestPassed ? t('ai.diagnoseDesc') : t('ai.diagnoseLocked') }}
               </div>
-            </div>
+            </SettingsGroup>
 
             <!-- 模型诊断结果 -->
-            <div v-if="aiDiagnoseResult?.ok" class="settings-card">
-              <div class="diagnose-head">
-                <div class="card-title">{{ t('ai.diagnoseTitle') }}</div>
+            <SettingsGroup v-if="aiDiagnoseResult?.ok" :title="t('ai.diagnoseTitle')">
+              <template #actions>
                 <el-tag :type="verdictType(aiDiagnoseResult.verdict)" effect="dark" size="small">
                   {{ verdictLabel(aiDiagnoseResult.verdict) }}
                 </el-tag>
-              </div>
+              </template>
               <div class="diagnose-summary">{{ verdictSummary(aiDiagnoseResult.verdict) }}</div>
               <div class="diagnose-grid">
                 <div class="diagnose-cell">
@@ -1335,44 +1323,41 @@ onUnmounted(() => {
                 </div>
               </div>
               <div class="diagnose-note">{{ t('ai.diagnoseNote') }}</div>
-            </div>
+            </SettingsGroup>
 
-            <div class="settings-card">
-              <div class="setting-desc">{{ t('ai.readonlyNote') }}</div>
-            </div>
+            <p class="settings-inline-note">{{ t('ai.readonlyNote') }}</p>
           </template>
 
           <!-- 备份恢复 -->
           <template v-if="activeSection === 'backup'">
-            <div class="settings-card">
-              <div class="card-title">{{ t('backup.export') }}</div>
-              <div class="setting-desc">{{ t('backup.exportDesc') }}</div>
-              <div style="margin-top: 12px">
+            <SettingsGroup :title="t('settings.backup')">
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('backup.export') }}</div>
+                  <div class="setting-desc">{{ t('backup.exportDesc') }}</div>
+                </div>
                 <el-button type="primary" @click="exportSettings">
                   {{ t('backup.exportBtn') }}
                 </el-button>
               </div>
-            </div>
-            <div class="settings-card">
-              <div class="card-title">{{ t('backup.import') }}</div>
-              <div class="setting-desc">{{ t('backup.importDesc') }}</div>
-              <div style="margin-top: 12px">
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('backup.import') }}</div>
+                  <div class="setting-desc">{{ t('backup.importDesc') }}</div>
+                </div>
                 <el-button @click="importSettings">{{ t('backup.importBtn') }}</el-button>
               </div>
-            </div>
+            </SettingsGroup>
           </template>
 
           <!-- 主机指纹 -->
           <template v-if="activeSection === 'hostkey'">
-            <div class="settings-card">
-              <div class="card-title">{{ t('hostKey.section') }}</div>
-              <div class="setting-desc">{{ t('hostKey.sectionDesc') }}</div>
-              <div style="margin-top: 12px">
-                <el-button @click="importKnownHosts">{{ t('hostKey.import') }}</el-button>
-              </div>
-            </div>
-
-            <div class="settings-card">
+            <SettingsGroup :title="t('hostKey.section')" :description="t('hostKey.sectionDesc')">
+              <template #actions>
+                <el-button size="small" @click="importKnownHosts">
+                  {{ t('hostKey.import') }}
+                </el-button>
+              </template>
               <div v-if="hostKeyStore.records.length === 0" class="setting-desc">
                 {{ t('hostKey.empty') }}
               </div>
@@ -1397,27 +1382,23 @@ onUnmounted(() => {
                   {{ t('hostKey.forget') }}
                 </el-button>
               </div>
-            </div>
+            </SettingsGroup>
           </template>
 
           <!-- 快捷命令 -->
           <template v-if="activeSection === 'snippets'">
-            <div class="settings-card">
-              <div class="card-title">{{ t('snippet.section') }}</div>
-              <div class="setting-desc">{{ t('snippet.sectionDesc') }}</div>
-            </div>
-            <div class="settings-card">
+            <SettingsGroup
+              :title="t('snippet.section')"
+              :description="t('snippet.sectionDesc')"
+              flush
+            >
               <SnippetManager />
-            </div>
+            </SettingsGroup>
           </template>
 
           <!-- 本地终端 -->
           <template v-if="activeSection === 'local' && settings">
-            <div class="settings-card">
-              <div class="card-title">{{ t('local.section') }}</div>
-              <div class="setting-desc">{{ t('local.sectionDesc') }}</div>
-            </div>
-            <div class="settings-card">
+            <SettingsGroup :title="t('local.section')" :description="t('local.sectionDesc')">
               <div class="setting-row">
                 <div>
                   <div class="setting-label">{{ t('local.shell') }}</div>
@@ -1468,14 +1449,13 @@ onUnmounted(() => {
                   @change="saveLocalShell"
                 />
               </div>
-            </div>
-            <div class="settings-card">
-              <div class="card-title-row">
-                <span class="card-title">{{ t('local.env') }}</span>
+            </SettingsGroup>
+            <SettingsGroup :title="t('local.env')">
+              <template #actions>
                 <el-button size="small" @click="addEnvRow">
                   <el-icon><Plus /></el-icon> {{ t('local.addEnv') }}
                 </el-button>
-              </div>
+              </template>
               <div v-if="localEnvRows.length === 0" class="setting-desc">
                 {{ t('local.envEmpty') }}
               </div>
@@ -1501,16 +1481,12 @@ onUnmounted(() => {
                   {{ t('common.save') }}
                 </el-button>
               </div>
-            </div>
+            </SettingsGroup>
           </template>
 
           <!-- 文件传输 -->
           <template v-if="activeSection === 'transfer' && settings">
-            <div class="settings-card">
-              <div class="card-title">{{ t('transfer.section') }}</div>
-              <div class="setting-desc">{{ t('transfer.sectionDesc') }}</div>
-            </div>
-            <div class="settings-card">
+            <SettingsGroup :title="t('transfer.section')" :description="t('transfer.sectionDesc')">
               <div class="setting-row">
                 <div>
                   <div class="setting-label">{{ t('transfer.sizeLimit') }}</div>
@@ -1526,13 +1502,12 @@ onUnmounted(() => {
                   @change="save({ transferSizeLimitMB })"
                 />
               </div>
-            </div>
+            </SettingsGroup>
           </template>
 
           <!-- 系统配置 -->
           <template v-if="activeSection === 'system' && settings">
-            <div class="settings-card">
-              <div class="card-title">{{ t('system.startup') }}</div>
+            <SettingsGroup :title="t('system.startup')">
               <div class="setting-row">
                 <div>
                   <div class="setting-label">{{ t('system.autoLaunch') }}</div>
@@ -1563,10 +1538,9 @@ onUnmounted(() => {
                   @change="(v) => save({ disableHardwareAcceleration: v as boolean })"
                 />
               </div>
-            </div>
+            </SettingsGroup>
 
-            <div class="settings-card">
-              <div class="card-title">{{ t('system.window') }}</div>
+            <SettingsGroup :title="t('system.window')">
               <div class="setting-row">
                 <div>
                   <div class="setting-label">{{ t('system.closeAction') }}</div>
@@ -1587,9 +1561,9 @@ onUnmounted(() => {
                   @change="(v) => save({ confirmOnClose: v as boolean })"
                 />
               </div>
-            </div>
+            </SettingsGroup>
 
-            <div class="settings-card">
+            <SettingsGroup :title="t('settings.languageGroup')">
               <div class="setting-row">
                 <div>
                   <div class="setting-label">{{ t('system.language') }}</div>
@@ -1604,7 +1578,7 @@ onUnmounted(() => {
                   <el-option label="English" value="en-US" />
                 </el-select>
               </div>
-            </div>
+            </SettingsGroup>
           </template>
         </div>
       </div>
@@ -1620,45 +1594,55 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 48px;
-  background: var(--el-mask-color);
+  padding: 32px;
+  background: color-mix(in srgb, var(--tx-bg) 58%, transparent);
+  backdrop-filter: blur(8px);
 }
 .settings-window {
   display: flex;
-  width: min(1120px, calc(100vw - 96px));
-  height: min(760px, calc(100vh - 96px));
+  width: min(1180px, calc(100vw - 64px));
+  height: min(820px, calc(100vh - 64px));
   min-height: 420px;
   overflow: hidden;
-  border: 1px solid var(--tx-border);
-  border-radius: 12px;
-  background: var(--tx-bg);
-  box-shadow: var(--tx-shadow-lg);
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 18%, var(--tx-border));
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--tx-bg) 94%, transparent);
+  box-shadow: 0 28px 90px color-mix(in srgb, var(--tx-bg) 68%, transparent);
+  backdrop-filter: blur(22px) saturate(125%);
 }
 .settings-sidebar {
-  width: 220px;
+  width: 236px;
   flex-shrink: 0;
   border-right: 1px solid var(--tx-border);
-  background: var(--tx-panel);
-  padding: 16px 10px;
+  background: color-mix(in srgb, var(--tx-panel) 86%, transparent);
+  padding: 22px 12px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 .sidebar-title {
-  padding: 4px 12px 12px;
-  font-size: 15px;
-  font-weight: 600;
+  padding: 2px 12px 18px;
   color: var(--tx-text);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 .sidebar-search {
-  margin: 0 2px 10px;
+  margin: 0 2px 18px;
+}
+.sidebar-search :deep(.el-input__wrapper) {
+  min-height: 38px;
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 18%, var(--tx-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tx-fill) 82%, transparent);
+  box-shadow: none;
 }
 .nav-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border-radius: 9px;
   font-size: 13px;
   color: var(--tx-text-2);
   cursor: pointer;
@@ -1667,9 +1651,14 @@ onUnmounted(() => {
   background: var(--tx-hover);
 }
 .nav-item.active {
-  background: color-mix(in srgb, var(--tx-accent) 14%, transparent);
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--tx-accent) 22%, transparent),
+    color-mix(in srgb, var(--tx-accent) 7%, transparent)
+  );
   color: var(--tx-accent-hover);
   font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--tx-accent);
 }
 .nav-hint {
   padding: 8px 12px;
@@ -1687,14 +1676,26 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 24px;
-  border-bottom: 1px solid var(--tx-border);
+  padding: 18px 28px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tx-accent) 12%, var(--tx-border));
   flex-shrink: 0;
 }
 .header-title {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 18px;
+  font-weight: 700;
   color: var(--tx-text);
+}
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--tx-text-3);
+  font-size: 15px;
+}
+.breadcrumb-separator {
+  color: var(--tx-border-strong);
+  font-size: 22px;
+  line-height: 1;
 }
 .header-actions {
   display: flex;
@@ -1710,45 +1711,35 @@ onUnmounted(() => {
 .settings-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 20px 24px 40px;
+  padding: 22px 28px 40px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-.settings-card {
-  background: var(--tx-card);
-  border: 1px solid var(--tx-border);
-  border-radius: 10px;
-  padding: 18px 20px;
+  gap: 18px;
 }
 .card-title {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--tx-text);
-  margin-bottom: 10px;
-}
-.card-title-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.card-title-row .card-title {
-  margin-bottom: 6px;
+  margin-bottom: 7px;
 }
 .tool-count {
   font-size: 12px;
   color: var(--tx-accent-hover);
-  margin-bottom: 6px;
 }
 .setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
+  min-height: 56px;
   padding: 11px 0;
 }
 .setting-row + .setting-row {
-  border-top: 1px solid var(--tx-border);
+  border-top: 1px solid color-mix(in srgb, var(--tx-border) 72%, transparent);
+}
+.setting-copy {
+  flex: 1;
+  min-width: 160px;
 }
 .setting-label {
   font-size: 13px;
@@ -1771,71 +1762,19 @@ onUnmounted(() => {
   gap: 10px;
   padding: 8px 0;
 }
-.preset-grid {
-  display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 10px;
-  margin-top: 12px;
-}
-.preset-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  padding: 4px 0;
-  border-radius: 8px;
-}
-.preset-tile:hover {
-  background: var(--tx-hover);
-}
-.preset-tile.active {
-  background: color-mix(in srgb, var(--tx-accent) 12%, transparent);
-}
-.preset-preview {
-  width: 44px;
-  height: 34px;
-  border-radius: 6px;
-  border: 1px solid var(--tx-border);
-  position: relative;
-  overflow: hidden;
-}
-.preset-nav {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 10px;
-}
-.preset-dot {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  margin-top: 3px;
-}
-.preset-name {
-  font-size: 11px;
-  color: var(--tx-text-2);
-  white-space: nowrap;
-}
-.preset-tile.active .preset-name {
-  color: var(--tx-accent-hover);
-}
 .swatch-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 8px;
   flex-wrap: wrap;
-  margin-top: 10px;
+  margin-top: 0;
 }
 .swatch {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 7px;
   cursor: pointer;
   border: 2px solid transparent;
   display: flex;
@@ -1857,6 +1796,61 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.theme-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+  gap: 4px;
+  padding: 10px;
+}
+.theme-preset {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tx-text-2);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+.theme-preset:hover {
+  background: var(--tx-hover);
+  color: var(--tx-text);
+}
+.theme-preset.active {
+  border-color: color-mix(in srgb, var(--tx-accent) 42%, var(--tx-border));
+  background: var(--tx-accent-soft);
+  color: var(--tx-accent-hover);
+}
+.theme-preset-swatch {
+  display: grid;
+  place-items: center;
+  flex: 0 0 25px;
+  width: 25px;
+  height: 18px;
+  border: 1px solid color-mix(in srgb, var(--tx-text) 14%, transparent);
+  border-radius: 5px;
+}
+.theme-preset-swatch > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.theme-preset:focus-visible,
+.swatch:focus-visible {
+  outline: 2px solid var(--tx-accent);
+  outline-offset: 2px;
 }
 .slider-value {
   width: 44px;
@@ -1883,6 +1877,12 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.settings-inline-note {
+  padding: 0 4px;
+  color: var(--tx-text-3);
+  font-size: 12px;
+  line-height: 1.6;
 }
 .tool-group-name {
   font-size: 12px;
@@ -2004,6 +2004,9 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
 }
+.test-actions.align-right {
+  margin-left: auto;
+}
 .model-picker :deep(.el-select__wrapper) {
   min-height: 32px;
 }
@@ -2023,15 +2026,6 @@ onUnmounted(() => {
 }
 .diagnose-hint.passed {
   color: var(--tx-accent-hover);
-}
-.diagnose-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.diagnose-head .card-title {
-  margin-bottom: 0;
 }
 .diagnose-summary {
   margin-top: 10px;
@@ -2121,5 +2115,66 @@ onUnmounted(() => {
   font-size: 12px;
   line-height: 1.7;
   color: var(--tx-text-3);
+}
+
+@media (max-width: 900px) {
+  .settings-overlay {
+    padding: 14px;
+  }
+  .settings-window {
+    width: calc(100vw - 28px);
+    height: calc(100vh - 28px);
+  }
+  .settings-sidebar {
+    width: 190px;
+  }
+  .settings-header,
+  .settings-scroll {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+  .setting-row {
+    gap: 12px;
+  }
+}
+
+@media (max-width: 620px) {
+  .settings-overlay {
+    padding: 0;
+  }
+  .settings-window {
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    border-radius: 0;
+  }
+  .settings-sidebar {
+    width: 100%;
+    max-height: 240px;
+    overflow: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--tx-border);
+  }
+  .settings-header {
+    padding: 12px 16px;
+  }
+  .settings-scroll {
+    padding: 14px 16px 28px;
+  }
+  .setting-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .setting-copy {
+    min-width: 0;
+  }
+  .swatch-row,
+  .slider-wrap {
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .theme-preset-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

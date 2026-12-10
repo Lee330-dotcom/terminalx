@@ -689,11 +689,7 @@ onUnmounted(() => {
         />
 
         <div v-if="tunnelVisible" class="tunnel-resizer" @mousedown="startTunnelResize" />
-        <TunnelPanel
-          v-if="tunnelVisible"
-          :width="tunnelWidth"
-          @close="tunnelVisible = false"
-        />
+        <TunnelPanel v-if="tunnelVisible" :width="tunnelWidth" @close="tunnelVisible = false" />
       </div>
 
       <ConnectionFormDialog
@@ -719,11 +715,23 @@ onUnmounted(() => {
 
 <style scoped>
 .app-shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-  background: var(--tx-bg);
+  background:
+    radial-gradient(
+      circle at 92% -12%,
+      color-mix(in srgb, var(--tx-accent) 14%, transparent),
+      transparent 32%
+    ),
+    radial-gradient(
+      circle at -8% 100%,
+      color-mix(in srgb, var(--tx-info) 8%, transparent),
+      transparent 30%
+    ),
+    var(--tx-bg);
 }
 
 /* macOS 风格标题栏 */
@@ -731,8 +739,10 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   padding: 0 18px;
-  background: color-mix(in srgb, var(--tx-nav) 92%, var(--tx-border-strong));
-  border-bottom: 1px solid var(--tx-border);
+  background: color-mix(in srgb, var(--tx-nav) 80%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--tx-accent) 18%, var(--tx-border));
+  box-shadow: 0 8px 30px color-mix(in srgb, var(--tx-bg) 45%, transparent);
+  backdrop-filter: blur(18px) saturate(130%);
   flex-shrink: 0;
   height: 56px;
   -webkit-app-region: drag;
@@ -812,9 +822,10 @@ onUnmounted(() => {
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--tx-border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--tx-bg) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 22%, var(--tx-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tx-bg) 68%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 8%, transparent);
   flex-shrink: 0;
 }
 .view-switch {
@@ -890,12 +901,15 @@ onUnmounted(() => {
   flex: 1;
   display: flex;
   min-height: 0;
+  background: color-mix(in srgb, var(--tx-bg) 92%, transparent);
 }
 .sidebar {
   width: 246px;
   flex-shrink: 0;
   border-right: 1px solid var(--tx-border);
-  background: var(--tx-panel);
+  background: color-mix(in srgb, var(--tx-panel) 88%, transparent);
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--tx-accent) 10%, transparent);
+  backdrop-filter: blur(14px);
   display: flex;
   flex-direction: column;
 }
@@ -945,12 +959,12 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 22px 6px;
+  padding: 24px 26px 12px;
 }
 .workspace-toolbar h1 {
   color: var(--tx-text);
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 21px;
+  font-weight: 650;
   letter-spacing: -0.02em;
 }
 .workspace-toolbar h1 span {
@@ -972,6 +986,28 @@ onUnmounted(() => {
   flex: 1;
   max-height: none;
   min-height: 0;
+  padding: 12px 26px 24px;
+}
+.connection-center :deep(.conn-table) {
+  border-color: color-mix(in srgb, var(--tx-accent) 16%, var(--tx-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tx-panel) 86%, transparent);
+  box-shadow: 0 18px 50px color-mix(in srgb, var(--tx-bg) 55%, transparent);
+  backdrop-filter: blur(12px);
+}
+.connection-center :deep(.row.head) {
+  background: color-mix(in srgb, var(--tx-accent) 7%, var(--tx-panel));
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.connection-center :deep(.row:not(.head)) {
+  min-height: 52px;
+  transition:
+    background 160ms ease,
+    transform 160ms ease;
+}
+.connection-center :deep(.row:not(.head):hover) {
+  transform: translateX(2px);
 }
 .main-area {
   flex: 1;
@@ -990,7 +1026,8 @@ onUnmounted(() => {
   flex: 0 1 60%;
   min-height: 100px;
   margin-top: auto;
-  background: var(--tx-card);
+  background: color-mix(in srgb, var(--tx-card) 88%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--tx-accent) 12%, transparent);
 }
 .tabs-area.terminal-only {
   flex: 1 1 auto;
