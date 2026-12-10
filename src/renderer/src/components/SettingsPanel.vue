@@ -113,6 +113,11 @@ const toolGroups = [
 
 const changelog = [
   {
+    version: 'v1.3.1',
+    date: '2026-12-10',
+    items: ['修复浅色主题下终端内容区四周露出黑色边框的问题']
+  },
+  {
     version: 'v1.3.0',
     date: '2026-12-10',
     items: [
