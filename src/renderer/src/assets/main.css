@@ -1,4 +1,6 @@
 @import './base.css';
+@import './skin-winc.css';
+@import './skin-termius.css';
 
 /* 全局组件微调 */
 

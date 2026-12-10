@@ -26,7 +26,9 @@ import {
   LocalShellCandidate,
   LocalShellConfig,
   Settings,
-  ThemeMode
+  ThemeMode,
+  UiSkin,
+  UpdateCheckResult
 } from '@shared/types'
 import { isDarkColor } from '@shared/color'
 import { storeToRefs } from 'pinia'
@@ -135,6 +137,7 @@ const windowOpacity = ref(100)
 const uiScale = ref(100)
 const uiFont = ref('')
 const mcpPort = ref(8080)
+const mcpConfirmTimeoutMs = ref(120000)
 const closeButtonAction = ref<'quit' | 'hide'>('hide')
 const transferSizeLimitMB = ref(1024)
 const aiBaseUrl = ref('')
@@ -150,6 +153,14 @@ const aiModelsError = ref('')
 const aiTestPassed = ref(false)
 const aiDiagnosing = ref(false)
 const aiDiagnoseResult = ref<AiDiagnoseResult | null>(null)
+
+/** 软件更新：检查 → 自动下载 → 下载完确认安装 */
+type UpdatePhase = 'idle' | 'checking' | 'downloading' | 'downloaded' | 'latest' | 'error'
+const updatePhase = ref<UpdatePhase>('idle')
+const updateInfo = ref<UpdateCheckResult | null>(null)
+const updatePercent = ref(0)
+const updateError = ref('')
+let stopUpdateProgress: (() => void) | null = null
 
 /** 本地终端配置：编辑态独立于已保存设置，改动时才落盘 */
 const localShell = ref<LocalShellConfig>({ shell: '', args: [], cwd: '', env: {} })
@@ -211,6 +222,7 @@ function syncLocalRefs(): void {
   uiScale.value = s.uiScale
   uiFont.value = s.uiFont
   mcpPort.value = s.mcpPort
+  mcpConfirmTimeoutMs.value = s.mcpConfirmTimeoutMs
   closeButtonAction.value = s.closeButtonAction
   transferSizeLimitMB.value = s.transferSizeLimitMB
   syncLocalShellRefs()
@@ -240,11 +252,43 @@ function isPresetActive(p: ThemePreset): boolean {
   )
 }
 
+/** 切换界面风格：纸墨 / 深空会按当前明暗自动套用对应预设。 */
+async function applySkin(skin: UiSkin): Promise<void> {
+  const s = settings.value
+  if (!s) return
+  const dark = isDarkColor(s.backgroundColor)
+  const presetId =
+    skin === 'winc'
+      ? dark
+        ? 'winc-night'
+        : 'winc-paper'
+      : skin === 'termius'
+        ? dark
+          ? 'termius-night'
+          : 'termius-day'
+        : null
+  if (presetId) {
+    const preset = THEME_PRESETS.find((p) => p.id === presetId)
+    if (preset) {
+      await save({
+        uiSkin: skin,
+        themeColor: preset.themeColor,
+        backgroundColor: preset.backgroundColor,
+        navColor: preset.navColor,
+        themeMode: modeForColor(preset.backgroundColor)
+      })
+      return
+    }
+  }
+  await save({ uiSkin: skin })
+}
+
 async function restoreDefault(): Promise<void> {
   await save({
     themeColor: DEFAULT_THEME.themeColor,
     backgroundColor: DEFAULT_THEME.backgroundColor,
     navColor: DEFAULT_THEME.navColor,
+    uiSkin: 'default',
     uiFont: '',
     themeMode: 'dark'
   })
@@ -477,8 +521,127 @@ async function importSettings(): Promise<void> {
   }
 }
 
+/** 点击检查更新：有新版本就自动下载，下载完弹窗确认安装。 */
 async function checkUpdate(): Promise<void> {
-  ElMessage.info(t('update.latest'))
+  updatePhase.value = 'checking'
+  updateError.value = ''
+  updatePercent.value = 0
+  try {
+    const info = await window.api.checkForUpdates()
+    updateInfo.value = info
+    if (!info.hasUpdate) {
+      updatePhase.value = 'latest'
+      ElMessage.success(t('update.latest'))
+      return
+    }
+    if (!info.asset) {
+      updatePhase.value = 'error'
+      updateError.value = t('update.noAsset')
+      return
+    }
+    await downloadUpdate()
+  } catch (err) {
+    updatePhase.value = 'error'
+    updateError.value = (err as Error).message
+    ElMessage.error(t('update.checkFailed', { err: updateError.value }))
+  }
+}
+
+async function downloadUpdate(): Promise<void> {
+  updatePhase.value = 'downloading'
+  updatePercent.value = 0
+  try {
+    await window.api.downloadUpdate()
+    updatePhase.value = 'downloaded'
+    await confirmInstall()
+  } catch (err) {
+    updatePhase.value = 'error'
+    updateError.value = (err as Error).message
+    ElMessage.error(t('update.downloadFailed', { err: updateError.value }))
+  }
+}
+
+/** 安装会退出应用，先让用户确认。 */
+async function confirmInstall(): Promise<void> {
+  const version = updateInfo.value?.latestVersion ?? ''
+  try {
+    await ElMessageBox.confirm(
+      t('update.installConfirm', { version }),
+      t('update.installTitle'),
+      {
+        type: 'info',
+        confirmButtonText: t('update.installNow'),
+        cancelButtonText: t('update.later')
+      }
+    )
+  } catch {
+    return
+  }
+  updatePhase.value = 'downloading'
+  updatePercent.value = 100
+  try {
+    const result = await window.api.installUpdate()
+    if (result.ok) {
+      ElMessage.success(t('update.installing'))
+      return
+    }
+    updatePhase.value = 'downloaded'
+    if (result.manualOpened) {
+      ElMessage.warning(t('update.manualOpened'))
+    } else {
+      updateError.value = result.error ?? ''
+      ElMessage.error(t('update.installFailed', { err: updateError.value }))
+    }
+  } catch (err) {
+    updatePhase.value = 'downloaded'
+    updateError.value = (err as Error).message
+    ElMessage.error(t('update.installFailed', { err: updateError.value }))
+  }
+}
+
+/** 连不上更新服务时的兜底：打开浏览器下载页。 */
+function openReleasesPage(): void {
+  void window.api.openExternal('https://github.com/Lee330-dotcom/terminalx/releases/latest')
+}
+
+/** 离线更新：手动选择已下载的安装包，复用同一套安装流程。 */
+async function pickLocalInstaller(): Promise<void> {
+  const filePath = await window.api.openFileDialog()
+  if (!filePath) return
+  const fileName = filePath.split(/[/\\]/).pop() ?? filePath
+  try {
+    await ElMessageBox.confirm(
+      t('update.localConfirm', { file: fileName }),
+      t('update.installTitle'),
+      {
+        type: 'info',
+        confirmButtonText: t('update.installNow'),
+        cancelButtonText: t('common.cancel')
+      }
+    )
+  } catch {
+    return
+  }
+  updatePhase.value = 'downloading'
+  updatePercent.value = 100
+  try {
+    const result = await window.api.installUpdate(filePath)
+    if (result.ok) {
+      ElMessage.success(t('update.installing'))
+      return
+    }
+    updatePhase.value = 'error'
+    if (result.manualOpened) {
+      ElMessage.warning(t('update.manualOpened'))
+    } else {
+      updateError.value = result.error ?? ''
+      ElMessage.error(t('update.installFailed', { err: updateError.value }))
+    }
+  } catch (err) {
+    updatePhase.value = 'error'
+    updateError.value = (err as Error).message
+    ElMessage.error(t('update.installFailed', { err: updateError.value }))
+  }
 }
 
 async function load(): Promise<void> {
@@ -558,8 +721,17 @@ function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape' && props.visible) emit('update:visible', false)
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onUnmounted(() => window.removeEventListener('keydown', onKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  stopUpdateProgress = window.api.onUpdateProgress((ev) => {
+    if (updatePhase.value === 'downloading') updatePercent.value = ev.percent
+  })
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
+  stopUpdateProgress?.()
+  stopUpdateProgress = null
+})
 </script>
 
 <template>
@@ -605,6 +777,19 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         <div class="settings-scroll">
           <!-- 主题界面 -->
           <template v-if="activeSection === 'theme' && settings">
+            <div class="settings-card">
+              <div class="card-title">{{ t('theme.skin') }}</div>
+              <div class="setting-desc">{{ t('theme.skinDesc') }}</div>
+              <el-radio-group
+                :model-value="settings.uiSkin"
+                @change="(v) => applySkin(v as UiSkin)"
+              >
+                <el-radio-button value="default">{{ t('theme.skinDefault') }}</el-radio-button>
+                <el-radio-button value="winc">{{ t('theme.skinWinc') }}</el-radio-button>
+                <el-radio-button value="termius">{{ t('theme.skinTermius') }}</el-radio-button>
+              </el-radio-group>
+            </div>
+
             <div class="settings-card">
               <div class="card-title">{{ t('theme.appearance') }}</div>
               <div class="setting-desc">{{ t('theme.appearanceDesc') }}</div>
@@ -786,8 +971,66 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                   </div>
                   <div class="setting-desc">{{ t('update.channel') }}</div>
                 </div>
-                <el-button type="primary" @click="checkUpdate">{{ t('update.check') }}</el-button>
+                <el-button
+                  type="primary"
+                  :loading="updatePhase === 'checking' || updatePhase === 'downloading'"
+                  @click="checkUpdate"
+                >
+                  {{
+                    updatePhase === 'checking'
+                      ? t('update.checking')
+                      : updatePhase === 'downloading'
+                        ? t('update.downloading')
+                        : t('update.check')
+                  }}
+                </el-button>
               </div>
+              <div v-if="updatePhase === 'downloading'" class="update-progress">
+                <el-progress :percentage="updatePercent" :stroke-width="8" />
+                <div class="setting-desc">
+                  {{
+                    t('update.downloadingDesc', { version: updateInfo?.latestVersion ?? '' })
+                  }}
+                </div>
+              </div>
+              <div v-else-if="updatePhase === 'downloaded'" class="update-ready">
+                <div>
+                  <div class="setting-label">
+                    {{ t('update.ready', { version: updateInfo?.latestVersion ?? '' }) }}
+                  </div>
+                  <div class="setting-desc">
+                    {{ updateError || t('update.readyDesc') }}
+                  </div>
+                </div>
+                <el-button type="primary" @click="confirmInstall">
+                  {{ t('update.installNow') }}
+                </el-button>
+              </div>
+              <div v-else-if="updatePhase === 'latest'" class="update-ok">
+                {{ t('update.latestDesc', { version: appInfo?.version ?? '' }) }}
+              </div>
+              <div v-else-if="updatePhase === 'error'" class="update-err">
+                <div>{{ updateError }}</div>
+                <div class="update-err-actions">
+                  <el-button size="small" @click="openReleasesPage">
+                    {{ t('update.openReleases') }}
+                  </el-button>
+                  <el-button size="small" @click="pickLocalInstaller">
+                    {{ t('update.pickLocal') }}
+                  </el-button>
+                </div>
+              </div>
+            </div>
+            <div v-if="updateInfo?.hasUpdate" class="settings-card">
+              <div class="card-title">
+                {{ t('update.whatsNew', { version: updateInfo.latestVersion }) }}
+              </div>
+              <div v-if="updateInfo.releasedAt" class="setting-desc">
+                {{ updateInfo.releasedAt.slice(0, 10) }}
+              </div>
+              <pre class="release-notes">{{
+                updateInfo.releaseNotes || t('update.noNotes')
+              }}</pre>
             </div>
             <div class="settings-card">
               <div class="card-title">{{ t('update.log') }}</div>
@@ -827,6 +1070,19 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                   :min="1024"
                   :max="65535"
                   @change="save({ mcpPort })"
+                />
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('mcp.confirmTimeout') }}</div>
+                  <div class="setting-desc">{{ t('mcp.confirmTimeoutDesc') }}</div>
+                </div>
+                <el-input-number
+                  v-model="mcpConfirmTimeoutMs"
+                  :min="5000"
+                  :max="600000"
+                  :step="5000"
+                  @change="save({ mcpConfirmTimeoutMs })"
                 />
               </div>
               <div class="setting-row">
@@ -1657,6 +1913,50 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 }
 .changelog-item {
   padding: 10px 0;
+}
+.update-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+}
+.update-ready {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tx-border);
+  margin-top: 12px;
+}
+.update-ok {
+  padding-top: 10px;
+  font-size: 12px;
+  color: var(--tx-success);
+}
+.update-err {
+  padding-top: 10px;
+  font-size: 12px;
+  color: var(--tx-danger);
+}
+.update-err-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.release-notes {
+  margin-top: 8px;
+  padding: 12px 14px;
+  max-height: 320px;
+  overflow: auto;
+  background: var(--tx-fill);
+  border: 1px solid var(--tx-border);
+  border-radius: 8px;
+  color: var(--tx-text-2);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .changelog-item + .changelog-item {
   border-top: 1px solid var(--tx-border);

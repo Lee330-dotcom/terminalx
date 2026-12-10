@@ -7,6 +7,7 @@ import {
   AiDoneEvent,
   HostKeyPrompt,
   IpcChannels,
+  McpCommandConfirm,
   RendererApi,
   SessionDataEvent,
   SessionStatusEvent,
@@ -14,7 +15,8 @@ import {
   TransferProgressEvent,
   TransferDoneEvent,
   TransferStartEvent,
-  TunnelState
+  TunnelState,
+  UpdateProgressEvent
 } from '../shared/types'
 
 const api: RendererApi = {
@@ -27,6 +29,10 @@ const api: RendererApi = {
   probeConnections: (targets) => ipcRenderer.invoke(IpcChannels.connProbe, targets),
   testConnection: (input, existingId) =>
     ipcRenderer.invoke(IpcChannels.connTest, input, existingId),
+  cloneConnection: (sourceId, input) =>
+    ipcRenderer.invoke(IpcChannels.connClone, sourceId, input),
+  generateKeyPair: (opts) => ipcRenderer.invoke(IpcChannels.keyGenerate, opts),
+  scanSshKeys: () => ipcRenderer.invoke(IpcChannels.keyScanSshDir),
   listGroups: () => ipcRenderer.invoke(IpcChannels.groupList),
   createGroup: (name) => ipcRenderer.invoke(IpcChannels.groupCreate, name),
   updateGroup: (id, name) => ipcRenderer.invoke(IpcChannels.groupUpdate, id, name),
@@ -37,6 +43,14 @@ const api: RendererApi = {
   exportSettings: () => ipcRenderer.invoke(IpcChannels.settingsExport),
   importSettings: () => ipcRenderer.invoke(IpcChannels.settingsImport),
   getAppInfo: () => ipcRenderer.invoke(IpcChannels.appInfo),
+  checkForUpdates: () => ipcRenderer.invoke(IpcChannels.updateCheck),
+  downloadUpdate: () => ipcRenderer.invoke(IpcChannels.updateDownload),
+  installUpdate: (filePath?: string) => ipcRenderer.invoke(IpcChannels.updateInstall, filePath),
+  onUpdateProgress: (cb): (() => void) => {
+    const listener: (e: IpcRendererEvent, ev: UpdateProgressEvent) => void = (_e, ev) => cb(ev)
+    ipcRenderer.on(IpcChannels.evUpdateProgress, listener)
+    return () => ipcRenderer.removeListener(IpcChannels.evUpdateProgress, listener)
+  },
   openSession: (connectionId) => ipcRenderer.invoke(IpcChannels.sessionOpen, connectionId),
   closeSession: (sessionId) => ipcRenderer.invoke(IpcChannels.sessionClose, sessionId),
   reconnectSession: (sessionId) => ipcRenderer.invoke(IpcChannels.sessionReconnect, sessionId),
@@ -130,6 +144,7 @@ const api: RendererApi = {
   getPathForFile: (file) => webUtils.getPathForFile(file as File),
   openFileDialog: () => ipcRenderer.invoke('dialog:open-file'),
   openDirectoryDialog: () => ipcRenderer.invoke('dialog:open-directory'),
+  openExternal: (url) => ipcRenderer.invoke(IpcChannels.shellOpenExternal, url),
   importPreview: (request) => ipcRenderer.invoke(IpcChannels.importPreview, request),
   importApply: (request) => ipcRenderer.invoke(IpcChannels.importApply, request),
   listHostKeys: () => ipcRenderer.invoke(IpcChannels.hostKeyList),
@@ -141,6 +156,13 @@ const api: RendererApi = {
     const listener: (e: IpcRendererEvent, ev: HostKeyPrompt) => void = (_e, ev) => cb(ev)
     ipcRenderer.on(IpcChannels.evHostKeyPrompt, listener)
     return () => ipcRenderer.removeListener(IpcChannels.evHostKeyPrompt, listener)
+  },
+  respondMcpConfirm: (requestId, approved) =>
+    ipcRenderer.send(IpcChannels.mcpConfirmRespond, requestId, approved),
+  onMcpConfirm: (cb): (() => void) => {
+    const listener: (e: IpcRendererEvent, ev: McpCommandConfirm) => void = (_e, ev) => cb(ev)
+    ipcRenderer.on(IpcChannels.evMcpConfirm, listener)
+    return () => ipcRenderer.removeListener(IpcChannels.evMcpConfirm, listener)
   },
   listSnippets: () => ipcRenderer.invoke(IpcChannels.snippetList),
   upsertSnippet: (input) => ipcRenderer.invoke(IpcChannels.snippetUpsert, input),

@@ -28,6 +28,7 @@ import AiPanel from './components/AiPanel.vue'
 import TunnelPanel from './components/TunnelPanel.vue'
 import ImportDialog from './components/ImportDialog.vue'
 import HostKeyDialog from './components/HostKeyDialog.vue'
+import McpConfirmDialog from './components/McpConfirmDialog.vue'
 import SnippetRunnerDialog from './components/SnippetRunnerDialog.vue'
 import WorkspaceGrid from './components/workspace/WorkspaceGrid.vue'
 import { useWorkspaceStore, PaneState } from './stores/workspace'
@@ -36,6 +37,7 @@ import { useAiChatStore } from './stores/aiChat'
 import { useAppStore } from './stores/app'
 import { useSettingsStore } from './stores/settings'
 import { useHostKeyStore } from './stores/hostKeys'
+import { useMcpConfirmStore } from './stores/mcpConfirm'
 import { useSnippetStore } from './stores/snippets'
 import { t, currentLang } from './i18n'
 import { MAX_PANES_PER_TAB } from './workspace/splitTree'
@@ -50,6 +52,7 @@ import type { ConnectionFilter } from './filter'
 
 const workspaceStore = useWorkspaceStore()
 const hostKeyStore = useHostKeyStore()
+const mcpConfirmStore = useMcpConfirmStore()
 const snippetStore = useSnippetStore()
 const appStore = useAppStore()
 const settingsStore = useSettingsStore()
@@ -381,6 +384,7 @@ onMounted(() => {
   aiChatStore.ensureListeners()
   workspaceStore.ensureStatusListener()
   hostKeyStore.ensurePromptListener()
+  mcpConfirmStore.ensurePromptListener()
   void snippetStore.load()
   document.addEventListener('keydown', onGlobalKeydown)
 })
@@ -700,6 +704,7 @@ onUnmounted(() => {
       <SettingsPanel v-model:visible="settingsVisible" />
       <ImportDialog v-model:visible="importVisible" @imported="appStore.refresh()" />
       <HostKeyDialog />
+      <McpConfirmDialog />
       <SnippetRunnerDialog />
       <CommandPalette
         :visible="cmdPaletteVisible"
@@ -810,6 +815,7 @@ onUnmounted(() => {
   border: 1px solid var(--tx-border);
   border-radius: 8px;
   background: color-mix(in srgb, var(--tx-bg) 60%, transparent);
+  flex-shrink: 0;
 }
 .view-switch {
   display: inline-flex;
@@ -824,6 +830,7 @@ onUnmounted(() => {
   cursor: pointer;
   font: inherit;
   font-size: 12px;
+  white-space: nowrap;
 }
 .view-switch:hover:not(:disabled) {
   color: var(--tx-text);

@@ -19,10 +19,12 @@ import { AgentService } from './ai/agentService'
 import { SftpService, SearchEventSink, TransferEventSink } from './ssh/sftpService'
 import { McpService } from './mcp/mcpService'
 import { HostKeyGate } from './ssh/hostKeyGate'
+import { CommandApprovalGate } from './ssh/commandApprovalGate'
 import { buildConnectConfig, SshConnectOptions } from './ssh/config'
 import { LocalShellService } from './local/localShellService'
 import { TunnelService } from './ssh/tunnelService'
 import { TunnelStore } from './store/tunnelStore'
+import { UpdateService } from './update/updateService'
 
 /** 应用级单例：存储与服务的统一入口。 */
 export class AppContext {
@@ -40,10 +42,14 @@ export class AppContext {
   readonly agent: AgentService
   readonly mcp: McpService
   readonly hostKeyGate: HostKeyGate
+  /** MCP 写命令执行前的人工确认闸门（外部客户端请求时全局弹窗） */
+  readonly commandApprovalGate: CommandApprovalGate
   /** 本地终端（node-pty）会话：与 SSH 会话共用数据/状态事件通道 */
   readonly localShells: LocalShellService
   /** 端口转发隧道服务 */
   readonly tunnels: TunnelService
+  /** 软件更新（GitHub Releases） */
+  readonly updates: UpdateService
 
   constructor(userDataDir: string) {
     this.settings = new SettingsStore(join(userDataDir, 'settings.json'))
@@ -61,6 +67,12 @@ export class AppContext {
     this.hostKeyGate = new HostKeyGate(this.hostKeys, (request) => {
       for (const win of BrowserWindow.getAllWindows()) {
         win.webContents.send(IpcChannels.evHostKeyPrompt, request)
+      }
+    })
+
+    this.commandApprovalGate = new CommandApprovalGate((prompt) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        win.webContents.send(IpcChannels.evMcpConfirm, prompt)
       }
     })
 
@@ -201,6 +213,12 @@ export class AppContext {
     )
 
     this.mcp = new McpService(this)
+
+    this.updates = new UpdateService((ev) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        win.webContents.send(IpcChannels.evUpdateProgress, ev)
+      }
+    })
   }
 
   /**

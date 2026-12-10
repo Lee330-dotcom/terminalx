@@ -58,6 +58,11 @@
   --tx-font-xl: 16px;
   --tx-font-2xl: 20px;
 
+  /* 字体族（纸墨皮肤用衬线标题 + 等宽标签） */
+  --tx-font-serif: 'Newsreader Variable', 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC',
+    'Noto Serif SC', Georgia, serif;
+  --tx-font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+
   /* 阴影 */
   --tx-shadow-sm: 0 1px 2px var(--tx-shadow-color);
   --tx-shadow-md: 0 4px 12px var(--tx-shadow-color);

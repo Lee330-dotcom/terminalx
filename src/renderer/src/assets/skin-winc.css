@@ -1,0 +1,224 @@
+/* 纸墨（Winc 式）皮肤：纸感底色、衬线标题、墨黑胶囊按钮、细描边卡片。
+   仅在 html[data-skin='winc'] 下生效，不改变经典皮肤。 */
+
+html[data-skin='winc'] {
+  --tx-radius-md: 10px;
+  --tx-radius-lg: 14px;
+  --tx-radius-xl: 18px;
+}
+
+/* ---- 字体：衬线标题 / 等宽标签 ---- */
+html[data-skin='winc'] .brand-name {
+  font-family: var(--tx-font-serif);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+html[data-skin='winc'] .workspace-toolbar h1 {
+  font-family: var(--tx-font-serif);
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
+html[data-skin='winc'] .workspace-toolbar h1 span {
+  font-family: var(--tx-font-mono);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+html[data-skin='winc'] .sidebar-header strong {
+  font-family: var(--tx-font-serif);
+  font-size: 18px;
+  font-weight: 500;
+}
+
+html[data-skin='winc'] .settings-header .header-title,
+html[data-skin='winc'] .settings-card .card-title {
+  font-family: var(--tx-font-serif);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+html[data-skin='winc'] .el-dialog__title {
+  font-family: var(--tx-font-serif);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+html[data-skin='winc'] .sidebar-eyebrow,
+html[data-skin='winc'] .workspace-eyebrow {
+  font-family: var(--tx-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+}
+
+/* ---- 顶栏 ---- */
+html[data-skin='winc'] .title-bar {
+  height: 62px;
+  padding: 0 22px;
+  background: var(--tx-nav);
+  border-bottom: 1px solid color-mix(in srgb, var(--tx-text) 10%, transparent);
+}
+
+html[data-skin='winc'] .view-switcher {
+  padding: 4px;
+  border-radius: var(--tx-radius-full);
+  background: color-mix(in srgb, var(--tx-text) 5%, transparent);
+  border-color: transparent;
+  flex-shrink: 0;
+}
+
+html[data-skin='winc'] .view-switch {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--tx-radius-full);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+html[data-skin='winc'] .view-switch.active {
+  background: var(--tx-accent);
+  color: var(--tx-on-accent);
+}
+
+html[data-skin='winc'] .view-count {
+  background: color-mix(in srgb, var(--tx-on-accent) 22%, transparent);
+  color: inherit;
+}
+
+html[data-skin='winc'] .title-search .el-input__wrapper {
+  border-radius: var(--tx-radius-full);
+  background: color-mix(in srgb, var(--tx-text) 4%, transparent);
+  box-shadow: 0 0 0 1px var(--tx-border) inset;
+}
+
+/* ---- 按钮：墨黑胶囊 ---- */
+html[data-skin='winc'] .el-button {
+  border-radius: var(--tx-radius-full);
+  font-weight: 500;
+}
+
+html[data-skin='winc'] .el-button--primary {
+  --el-button-bg-color: var(--tx-accent);
+  --el-button-border-color: var(--tx-accent);
+  --el-button-text-color: var(--tx-on-accent);
+  --el-button-hover-bg-color: var(--tx-accent-hover);
+  --el-button-hover-border-color: var(--tx-accent-hover);
+  --el-button-hover-text-color: var(--tx-on-accent);
+  --el-button-active-bg-color: var(--tx-accent-hover);
+  --el-button-active-border-color: var(--tx-accent-hover);
+  --el-button-disabled-bg-color: color-mix(in srgb, var(--tx-accent) 40%, transparent);
+  --el-button-disabled-border-color: transparent;
+}
+
+html[data-skin='winc'] .el-button:not(.is-text):not(.is-link) {
+  border-radius: var(--tx-radius-full);
+}
+
+/* ---- 卡片与表格 ---- */
+html[data-skin='winc'] .settings-card {
+  background: var(--tx-card);
+  border: 1px solid var(--tx-border);
+  border-radius: var(--tx-radius-lg);
+  box-shadow: none;
+}
+
+html[data-skin='winc'] .conn-table {
+  background: var(--tx-card);
+  border: 1px solid var(--tx-border);
+  border-radius: var(--tx-radius-lg);
+  overflow: hidden;
+}
+
+html[data-skin='winc'] .conn-table .row.head {
+  background: color-mix(in srgb, var(--tx-text) 3%, transparent);
+  border-bottom: 1px solid var(--tx-border);
+  font-family: var(--tx-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+html[data-skin='winc'] .conn-table .row:not(.head):hover {
+  background: color-mix(in srgb, var(--tx-text) 4%, transparent);
+}
+
+html[data-skin='winc'] .conn-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ---- 侧栏 ---- */
+html[data-skin='winc'] .sidebar {
+  background: var(--tx-nav);
+  border-right: 1px solid var(--tx-border);
+}
+
+html[data-skin='winc'] .sidebar-header {
+  border-bottom: 1px solid var(--tx-border);
+}
+
+/* ---- 弹窗与表单 ---- */
+html[data-skin='winc'] .el-dialog {
+  background: var(--tx-card);
+  border: 1px solid var(--tx-border);
+  border-radius: var(--tx-radius-xl);
+  box-shadow: 0 24px 80px color-mix(in srgb, var(--tx-text) 18%, transparent);
+}
+
+html[data-skin='winc'] .el-dialog__header {
+  border-bottom: 1px solid var(--tx-border);
+  padding-bottom: 14px;
+}
+
+html[data-skin='winc'] .el-input__wrapper,
+html[data-skin='winc'] .el-textarea__inner,
+html[data-skin='winc'] .el-select__wrapper {
+  border-radius: var(--tx-radius-md);
+  background: var(--tx-fill);
+  box-shadow: 0 0 0 1px var(--tx-border) inset;
+}
+
+html[data-skin='winc'] .el-input__wrapper.is-focus,
+html[data-skin='winc'] .el-select__wrapper.is-focused,
+html[data-skin='winc'] .el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--tx-accent) inset;
+}
+
+/* ---- 标签与徽标 ---- */
+html[data-skin='winc'] .el-tag {
+  border-radius: var(--tx-radius-full);
+}
+
+/* ---- 纸感斜纹边饰：连接中心左右两侧 ---- */
+html[data-skin='winc'] .connection-center {
+  position: relative;
+}
+
+html[data-skin='winc'] .connection-center::before,
+html[data-skin='winc'] .connection-center::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  pointer-events: none;
+  opacity: 0.4;
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--tx-text) 18%, transparent) 0 1px,
+    transparent 1px 7px
+  );
+}
+
+html[data-skin='winc'] .connection-center::before {
+  left: 0;
+}
+
+html[data-skin='winc'] .connection-center::after {
+  right: 0;
+}

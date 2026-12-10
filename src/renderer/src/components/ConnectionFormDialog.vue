@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { AuthType, ConnectionInput } from '@shared/types'
+import { AuthType, ConnectionInput, PrivateKeyMode, ScannedKey } from '@shared/types'
 import { useAppStore } from '../stores/app'
 import { t } from '../i18n'
+import { copyToClipboard } from '../utils/clipboard'
 
 const props = defineProps<{
   visible: boolean
@@ -26,17 +27,25 @@ const form = reactive({
   host: '',
   port: 22,
   username: '',
-  authType: 'password' as AuthType,
+  authType: 'privateKey' as AuthType,
   password: '',
-  privateKeyMode: 'file' as 'file' | 'content',
+  privateKeyMode: 'generate' as PrivateKeyMode,
   privateKeyFile: '',
   privateKeyContent: '',
   passphrase: '',
   remark: '',
   color: '#10b981',
   timeoutMs: null as number | null,
-  jumpChain: [] as string[]
+  jumpChain: [] as string[],
+  /** 生成成功后展示的公钥，仅用于复制与引导，不参与提交 */
+  generatedPublicKey: '',
+  scannedKeys: [] as ScannedKey[],
+  generating: false,
+  scanning: false
 })
+
+/** 本次打开对话框是否已扫描过（区分"未扫描"与"扫描结果为空"） */
+const scanDone = ref(false)
 
 const isEdit = (): boolean => props.connectionId !== ''
 const isClone = (): boolean => !isEdit() && Boolean(props.cloneFromId)
@@ -51,17 +60,22 @@ watch(
       host: '',
       port: 22,
       username: '',
-      authType: 'password',
+      authType: 'privateKey',
       password: '',
-      privateKeyMode: 'file',
+      privateKeyMode: 'generate',
       privateKeyFile: '',
       privateKeyContent: '',
       passphrase: '',
       remark: '',
       color: '#10b981',
       timeoutMs: null,
-      jumpChain: []
+      jumpChain: [],
+      generatedPublicKey: '',
+      scannedKeys: [],
+      generating: false,
+      scanning: false
     })
+    scanDone.value = false
     const sourceId = props.connectionId || props.cloneFromId
     if (sourceId) {
       const conn = store.connections.find((c) => c.id === sourceId)
@@ -72,6 +86,8 @@ watch(
         form.port = conn.port
         form.username = conn.username
         form.authType = conn.authType
+        // 编辑/克隆沿用原验证方式；私钥来源按"已有文件"展开
+        if (conn.authType === 'privateKey') form.privateKeyMode = 'file'
         form.remark = conn.remark
         form.color = conn.color
         form.timeoutMs = conn.timeoutMs
@@ -88,6 +104,54 @@ const jumpChainOptions = computed(() =>
 async function pickKeyFile(): Promise<void> {
   const path = await window.api.openFileDialog()
   if (path) form.privateKeyFile = path
+}
+
+async function doGenerate(): Promise<void> {
+  form.generating = true
+  try {
+    const result = await window.api.generateKeyPair({ hostHint: form.host, bits: 4096 })
+    form.generatedPublicKey = result.publicKey
+    form.privateKeyFile = result.privateKeyPath
+    form.privateKeyMode = 'generate'
+    ElMessage.success(t('form.keyGenOk', { path: result.privateKeyPath }))
+  } catch (err) {
+    ElMessage.error(t('form.keyGenFailed', { err: String(err) }))
+  } finally {
+    form.generating = false
+  }
+}
+
+async function doScan(): Promise<void> {
+  form.scanning = true
+  try {
+    form.scannedKeys = await window.api.scanSshKeys()
+    scanDone.value = true
+  } catch (err) {
+    ElMessage.error(t('form.scanFailed', { err: String(err) }))
+  } finally {
+    form.scanning = false
+  }
+}
+
+function useScanned(key: ScannedKey): void {
+  if (!key.compatible) return
+  form.privateKeyMode = 'file'
+  form.privateKeyFile = key.path
+  if (key.encrypted) ElMessage.warning(t('form.keyEncryptedTip'))
+}
+
+async function copyPublicKey(): Promise<void> {
+  const ok = await copyToClipboard(form.generatedPublicKey)
+  if (ok) ElMessage.success(t('form.copyOk'))
+  else ElMessage.error(t('form.copyFailed'))
+}
+
+async function openBastion(): Promise<void> {
+  try {
+    await window.api.openExternal('https://pum.haier.net/shterm/#/loginuser/sshkey')
+  } catch (err) {
+    ElMessage.error(String(err))
+  }
 }
 
 function buildInput(): ConnectionInput {
@@ -107,10 +171,11 @@ function buildInput(): ConnectionInput {
     // 编辑时留空表示不修改已有密码
     if (form.password) input.password = form.password
   } else {
-    if (form.privateKeyMode === 'file') {
-      if (form.privateKeyFile) input.privateKeyFile = form.privateKeyFile
-    } else {
+    // 'generate' 与 'file' 都落到私钥文件，区别只是路径来源
+    if (form.privateKeyMode === 'content') {
       if (form.privateKeyContent.trim()) input.privateKeyContent = form.privateKeyContent.trim()
+    } else if (form.privateKeyFile) {
+      input.privateKeyFile = form.privateKeyFile
     }
     if (form.passphrase) input.passphrase = form.passphrase
   }
@@ -127,6 +192,9 @@ async function save(): Promise<void> {
   try {
     if (isEdit()) {
       await window.api.updateConnection(props.connectionId, input)
+    } else if (isClone()) {
+      // 复制：凭据由主进程从源连接克隆，渲染层拿不到凭据是预期
+      await window.api.cloneConnection(props.cloneFromId!, input)
     } else {
       await window.api.createConnection(input)
     }
@@ -159,7 +227,15 @@ async function test(): Promise<void> {
     if (result.ok) {
       ElMessage.success(t('form.testOk', { ms: result.durationMs ?? 0 }))
     } else {
-      ElMessage.error(t('form.testFailed', { err: result.error ?? '' }))
+      const message = result.error ?? ''
+      const keyHint =
+        form.authType === 'privateKey' &&
+        /认证失败|client-authentication|permission denied|authentication methods failed/i.test(
+          message
+        )
+          ? ` ${t('form.testKeyHint')}`
+          : ''
+      ElMessage.error(t('form.testFailed', { err: message + keyHint }))
     }
   } catch (err) {
     ElMessage.error(t('form.testFailed', { err: String(err) }))
@@ -239,16 +315,105 @@ async function test(): Promise<void> {
           <template v-else>
             <el-form-item :label="t('form.keySource')">
               <el-radio-group v-model="form.privateKeyMode">
-                <el-radio value="file">{{ t('form.keyFile') }}</el-radio>
+                <el-radio value="generate">{{ t('form.keyModeGenerate') }}</el-radio>
+                <el-radio value="file">{{ t('form.keyModeFile') }}</el-radio>
                 <el-radio value="content">{{ t('form.pasteContent') }}</el-radio>
               </el-radio-group>
             </el-form-item>
-            <el-form-item v-if="form.privateKeyMode === 'file'" :label="t('form.keyFile')">
-              <div class="key-file-row">
-                <el-input v-model="form.privateKeyFile" placeholder="~/.ssh/id_rsa" />
-                <el-button @click="pickKeyFile">{{ t('form.browse') }}</el-button>
-              </div>
-            </el-form-item>
+
+            <!-- 生成新密钥 -->
+            <template v-if="form.privateKeyMode === 'generate'">
+              <el-form-item :label="t('form.keyGen')">
+                <div class="key-block">
+                  <el-button :loading="form.generating" @click="doGenerate">
+                    {{ t('form.keyGenBtn') }}
+                  </el-button>
+                  <div class="form-hint">{{ t('form.keyGenHint') }}</div>
+                  <div v-if="form.generatedPublicKey" class="pubkey-section">
+                    <div class="key-sub-label">{{ t('form.pubKey') }}</div>
+                    <el-input
+                      class="pubkey-box"
+                      type="textarea"
+                      :rows="3"
+                      readonly
+                      :model-value="form.generatedPublicKey"
+                    />
+                    <div class="key-action-row">
+                      <el-button size="small" @click="copyPublicKey">
+                        {{ t('form.copyPubKey') }}
+                      </el-button>
+                      <el-button size="small" @click="openBastion">
+                        {{ t('form.openBastion') }}
+                      </el-button>
+                    </div>
+                    <div class="key-guide">
+                      <div class="key-sub-label">{{ t('form.keyGuide') }}</div>
+                      <ol class="key-guide-list">
+                        <li>{{ t('form.keyGuide1') }}</li>
+                        <li>{{ t('form.keyGuide2') }}</li>
+                        <li>{{ t('form.keyGuide3') }}</li>
+                      </ol>
+                    </div>
+                  </div>
+                </div>
+              </el-form-item>
+              <el-form-item v-if="form.generatedPublicKey" :label="t('form.keyFile')">
+                <el-input :model-value="form.privateKeyFile" readonly />
+              </el-form-item>
+            </template>
+
+            <!-- 选择本机已有密钥 -->
+            <template v-else-if="form.privateKeyMode === 'file'">
+              <el-form-item :label="t('form.localKeys')">
+                <div class="key-block">
+                  <el-button :loading="form.scanning" @click="doScan">
+                    {{ t('form.scanKeys') }}
+                  </el-button>
+                  <div class="form-hint">{{ t('form.scanHint') }}</div>
+                  <div v-if="form.scannedKeys.length" class="key-list">
+                    <div
+                      v-for="key in form.scannedKeys"
+                      :key="key.path"
+                      class="key-item"
+                      :class="{ disabled: !key.compatible }"
+                    >
+                      <div class="key-item-info">
+                        <div class="key-item-line">
+                          <span class="key-name" :title="key.path">{{ key.fileName }}</span>
+                          <el-tag size="small" effect="plain">{{ key.keyType }}</el-tag>
+                          <span class="key-meta">{{ key.bits ? `${key.bits} bits` : '—' }}</span>
+                          <el-tag v-if="key.encrypted" size="small" type="warning" effect="plain">
+                            {{ t('form.keyEncrypted') }}
+                          </el-tag>
+                          <el-tag v-if="!key.compatible" size="small" type="info" effect="plain">
+                            {{ t('form.keyIncompatible') }}
+                          </el-tag>
+                        </div>
+                        <div v-if="key.fingerprint" class="key-fingerprint">
+                          {{ key.fingerprint }}
+                        </div>
+                      </div>
+                      <el-button
+                        size="small"
+                        :disabled="!key.compatible"
+                        @click="useScanned(key)"
+                      >
+                        {{ key.compatible ? t('form.useKey') : t('form.keyUnavailable') }}
+                      </el-button>
+                    </div>
+                  </div>
+                  <div v-else-if="scanDone" class="form-hint">{{ t('form.scanEmpty') }}</div>
+                </div>
+              </el-form-item>
+              <el-form-item :label="t('form.keyFile')">
+                <div class="key-file-row">
+                  <el-input v-model="form.privateKeyFile" placeholder="~/.ssh/id_rsa" />
+                  <el-button @click="pickKeyFile">{{ t('form.browse') }}</el-button>
+                </div>
+              </el-form-item>
+            </template>
+
+            <!-- 粘贴私钥内容 -->
             <el-form-item v-else :label="t('form.keyContent')">
               <el-input
                 v-model="form.privateKeyContent"
@@ -257,7 +422,11 @@ async function test(): Promise<void> {
                 placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
               />
             </el-form-item>
-            <el-form-item :label="t('form.passphrase')">
+
+            <el-form-item
+              v-if="form.privateKeyMode !== 'generate' || form.generatedPublicKey"
+              :label="t('form.passphrase')"
+            >
               <el-input
                 v-model="form.passphrase"
                 type="password"
@@ -398,6 +567,106 @@ async function test(): Promise<void> {
   display: flex;
   gap: 6px;
   width: 100%;
+}
+
+.key-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.pubkey-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.key-sub-label {
+  font-size: 12px;
+  color: var(--tx-text-3);
+}
+
+.pubkey-box :deep(textarea) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.key-action-row {
+  display: flex;
+  gap: 6px;
+}
+
+.key-guide {
+  padding: 8px 10px;
+  border: 1px solid var(--tx-border);
+  border-radius: 6px;
+  background: var(--tx-fill);
+}
+
+.key-guide-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--tx-text-2);
+}
+
+.key-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.key-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--tx-border);
+  border-radius: 6px;
+}
+
+.key-item.disabled {
+  opacity: 0.55;
+}
+
+.key-item-info {
+  min-width: 0;
+}
+
+.key-item-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.key-name {
+  font-size: 13px;
+  color: var(--tx-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.key-meta {
+  font-size: 12px;
+  color: var(--tx-text-3);
+}
+
+.key-fingerprint {
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--tx-text-3);
+  word-break: break-all;
 }
 
 .dialog-footer {

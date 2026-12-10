@@ -17,6 +17,7 @@ import { AppContext } from './appContext'
 import { probeTargets } from './ssh/latencyProbe'
 import { describeSshError, testConnect } from './ssh/connectionManager'
 import { buildConnectConfigFromInput } from './ssh/config'
+import { generateKeyPair, scanSshKeys } from './ssh/keyManager'
 import { parseKnownHosts } from './ssh/hostKeyUtils'
 import { applySystemSettings, applyWindowUi } from './uiSettings'
 import { buildPreview, toConnectionInputs } from './import/importService'
@@ -42,6 +43,16 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IpcChannels.connDelete, (_e, id) => ctx.connections.deleteConnection(id))
   ipcMain.handle(IpcChannels.connToggleFavorite, (_e, id) => ctx.connections.toggleFavorite(id))
   ipcMain.handle(IpcChannels.connProbe, (_e, targets: ProbeTarget[]) => probeTargets(targets))
+  ipcMain.handle(IpcChannels.connClone, (_e, sourceId: string, input: ConnectionInput) =>
+    ctx.connections.cloneConnection(sourceId, input)
+  )
+
+  // ---- 本机密钥 ----
+  ipcMain.handle(
+    IpcChannels.keyGenerate,
+    (_e, opts?: { hostHint?: string; bits?: number }) => generateKeyPair(opts)
+  )
+  ipcMain.handle(IpcChannels.keyScanSshDir, () => scanSshKeys())
   ipcMain.handle(IpcChannels.connTest, async (_e, input: ConnectionInput, existingId?: string) => {
     const started = Date.now()
     try {
@@ -122,6 +133,13 @@ export function registerIpcHandlers(ctx: AppContext): void {
     version: app.getVersion(),
     platform: process.platform
   }))
+
+  // ---- 软件更新 ----
+  ipcMain.handle(IpcChannels.updateCheck, () => ctx.updates.check())
+  ipcMain.handle(IpcChannels.updateDownload, () => ctx.updates.download())
+  ipcMain.handle(IpcChannels.updateInstall, (_e, filePath?: string) =>
+    ctx.updates.install(filePath)
+  )
 
   // ---- 终端会话 ----
   ipcMain.handle(IpcChannels.sessionOpen, (_e, connectionId) => ctx.sessions.open(connectionId))
@@ -246,6 +264,9 @@ export function registerIpcHandlers(ctx: AppContext): void {
     ctx.hostKeyGate.respond(requestId, accept === true)
     return true
   })
+  ipcMain.on(IpcChannels.mcpConfirmRespond, (_e, requestId: string, approved: boolean) => {
+    ctx.commandApprovalGate.respond(requestId, approved === true)
+  })
 
   // ---- 快捷命令 ----
   ipcMain.handle(IpcChannels.snippetList, () => ctx.snippets.list())
@@ -293,7 +314,12 @@ export function registerIpcHandlers(ctx: AppContext): void {
     return true
   })
 
-  // ---- 文件对话框 ----
+  // ---- 文件对话框 / 外部链接 ----
+  ipcMain.handle(IpcChannels.shellOpenExternal, async (_e, url: string) => {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:') throw new Error('只允许打开 https 链接')
+    await shell.openExternal(parsed.toString())
+  })
   ipcMain.handle('dialog:open-file', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender)
     const result = win

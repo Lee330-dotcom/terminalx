@@ -12,9 +12,18 @@ const DEFAULT_NAV = '#151515'
 export const DEFAULT_TRANSFER_SIZE_LIMIT_MB = 1024
 /** 单文件传输上限允许范围（MB） */
 export const TRANSFER_SIZE_LIMIT_RANGE = { min: 100, max: 8192 } as const
+/** MCP 写命令执行确认的超时默认值：120 秒 */
+export const DEFAULT_MCP_CONFIRM_TIMEOUT_MS = 120_000
+/** 确认超时允许范围（毫秒） */
+export const MCP_CONFIRM_TIMEOUT_RANGE = { min: 5_000, max: 600_000 } as const
 
 /** 旧版设置：followSystemTheme 布尔已由 themeMode 三态取代。 */
 type LegacySettings = Partial<Settings> & { followSystemTheme?: boolean }
+
+/** 界面风格只接受已知值，非法值回落到经典风格。 */
+export function normalizeUiSkin(value: unknown): Settings['uiSkin'] {
+  return value === 'winc' || value === 'termius' ? value : 'default'
+}
 
 /** 把传输上限收敛到允许范围内；非法值回落到默认值。 */
 export function normalizeTransferSizeLimitMB(value: unknown): number {
@@ -22,6 +31,15 @@ export function normalizeTransferSizeLimitMB(value: unknown): number {
   const rounded = Math.round(value)
   if (rounded < TRANSFER_SIZE_LIMIT_RANGE.min) return TRANSFER_SIZE_LIMIT_RANGE.min
   if (rounded > TRANSFER_SIZE_LIMIT_RANGE.max) return TRANSFER_SIZE_LIMIT_RANGE.max
+  return rounded
+}
+
+/** 把 MCP 确认超时收敛到允许范围内；非法值回落到默认值。 */
+export function normalizeMcpConfirmTimeoutMs(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_MCP_CONFIRM_TIMEOUT_MS
+  const rounded = Math.round(value)
+  if (rounded < MCP_CONFIRM_TIMEOUT_RANGE.min) return MCP_CONFIRM_TIMEOUT_RANGE.min
+  if (rounded > MCP_CONFIRM_TIMEOUT_RANGE.max) return MCP_CONFIRM_TIMEOUT_RANGE.max
   return rounded
 }
 
@@ -68,10 +86,12 @@ function defaultSettings(): Settings {
     mcpPort: DEFAULT_PORT,
     mcpToken: randomBytes(32).toString('hex'),
     mcpDisabledTools: [],
+    mcpConfirmTimeoutMs: DEFAULT_MCP_CONFIRM_TIMEOUT_MS,
     themeColor: DEFAULT_THEME_COLOR,
     backgroundColor: DEFAULT_BACKGROUND,
     navColor: DEFAULT_NAV,
     themeMode: 'dark',
+    uiSkin: 'default',
     uiFont: '',
     windowOpacity: 100,
     uiScale: 100,
@@ -129,8 +149,12 @@ export class SettingsStore {
           mode: defaults.themeMode,
           backgroundColor: defaults.backgroundColor
         }),
+        uiSkin: normalizeUiSkin(parsed.uiSkin),
         transferSizeLimitMB: normalizeTransferSizeLimitMB(
           parsed.transferSizeLimitMB ?? defaults.transferSizeLimitMB
+        ),
+        mcpConfirmTimeoutMs: normalizeMcpConfirmTimeoutMs(
+          parsed.mcpConfirmTimeoutMs ?? defaults.mcpConfirmTimeoutMs
         ),
         localShell: normalizeLocalShellConfig(parsed.localShell ?? defaults.localShell)
       } as Settings & { followSystemTheme?: boolean }
@@ -154,6 +178,12 @@ export class SettingsStore {
     if (patch.transferSizeLimitMB !== undefined) {
       next.transferSizeLimitMB = normalizeTransferSizeLimitMB(patch.transferSizeLimitMB)
     }
+    if (patch.mcpConfirmTimeoutMs !== undefined) {
+      next.mcpConfirmTimeoutMs = normalizeMcpConfirmTimeoutMs(patch.mcpConfirmTimeoutMs)
+    }
+    if (patch.uiSkin !== undefined) {
+      next.uiSkin = normalizeUiSkin(patch.uiSkin)
+    }
     if (patch.localShell !== undefined) {
       next.localShell = normalizeLocalShellConfig(patch.localShell)
     }
@@ -176,8 +206,12 @@ export class SettingsStore {
         mode: current.themeMode,
         backgroundColor: current.backgroundColor
       }),
+      uiSkin: normalizeUiSkin(parsed.uiSkin),
       transferSizeLimitMB: normalizeTransferSizeLimitMB(
         parsed.transferSizeLimitMB ?? current.transferSizeLimitMB
+      ),
+      mcpConfirmTimeoutMs: normalizeMcpConfirmTimeoutMs(
+        parsed.mcpConfirmTimeoutMs ?? current.mcpConfirmTimeoutMs
       ),
       localShell: normalizeLocalShellConfig(parsed.localShell ?? current.localShell),
       mcpToken:

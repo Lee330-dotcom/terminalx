@@ -147,4 +147,127 @@ describe('ConnectionStore', () => {
     const list = await store.listConnectionsWithStatus((id) => id === conn.id)
     expect(list[0].online).toBe(true)
   })
+
+  describe('cloneConnection', () => {
+    it('克隆私钥凭据到新连接，源连接不变，返回值不含凭据', async () => {
+      const source = await store.createConnection({
+        name: 'src',
+        groupId: null,
+        host: 'h',
+        port: 22,
+        username: 'u',
+        authType: 'privateKey',
+        privateKeyFile: '/Users/me/.ssh/id_rsa_pum',
+        privateKeyContent: 'KEY-DATA',
+        passphrase: 'ph'
+      })
+
+      const clone = await store.cloneConnection(source.id, {
+        name: 'src-copy',
+        groupId: null,
+        host: 'h2',
+        port: 22,
+        username: 'u',
+        authType: 'privateKey'
+      })
+
+      expect(clone.id).not.toBe(source.id)
+      expect(clone.name).toBe('src-copy')
+      expect(clone.host).toBe('h2')
+      expect(JSON.stringify(clone)).not.toContain('KEY-DATA')
+      expect(JSON.stringify(clone)).not.toContain('id_rsa_pum')
+      expect(JSON.stringify(clone)).not.toContain('"ph"')
+
+      expect(await store.getSecret(clone.id)).toEqual({
+        privateKeyContent: 'KEY-DATA',
+        privateKeyFile: '/Users/me/.ssh/id_rsa_pum',
+        passphrase: 'ph'
+      })
+      // 源连接凭据未被修改
+      expect((await store.getSecret(source.id))?.privateKeyFile).toBe(
+        '/Users/me/.ssh/id_rsa_pum'
+      )
+      expect((await store.listConnections()).length).toBe(2)
+    })
+
+    it('克隆密码凭据', async () => {
+      const source = await store.createConnection({
+        name: 'pwd',
+        groupId: null,
+        host: 'h',
+        port: 22,
+        username: 'u',
+        authType: 'password',
+        password: 'hunter2'
+      })
+      const clone = await store.cloneConnection(source.id, {
+        name: 'pwd-copy',
+        groupId: null,
+        host: 'h',
+        port: 22,
+        username: 'u',
+        authType: 'password'
+      })
+      expect((await store.getSecret(clone.id))?.password).toBe('hunter2')
+      expect((await store.getSecret(source.id))?.password).toBe('hunter2')
+    })
+
+    it('用户在新连接里填了凭据时以用户输入为准', async () => {
+      const source = await store.createConnection({
+        name: 'src',
+        groupId: null,
+        host: 'h',
+        port: 22,
+        username: 'u',
+        authType: 'privateKey',
+        privateKeyFile: '/old/key'
+      })
+      const clone = await store.cloneConnection(source.id, {
+        name: 'copy',
+        groupId: null,
+        host: 'h',
+        port: 22,
+        username: 'u',
+        authType: 'privateKey',
+        privateKeyFile: '/new/key',
+        passphrase: 'new-ph'
+      })
+      const secret = await store.getSecret(clone.id)
+      expect(secret?.privateKeyFile).toBe('/new/key')
+      expect(secret?.passphrase).toBe('new-ph')
+    })
+
+    it('源连接没有凭据时照常创建，克隆凭据为空', async () => {
+      const source = await store.createConnection({
+        name: 'dirty',
+        groupId: null,
+        host: 'h',
+        port: 22,
+        username: 'u',
+        authType: 'privateKey'
+      })
+      const clone = await store.cloneConnection(source.id, {
+        name: 'copy',
+        groupId: null,
+        host: 'h',
+        port: 22,
+        username: 'u',
+        authType: 'privateKey'
+      })
+      expect(await store.getSecret(clone.id)).toBeNull()
+      expect((await store.listConnections()).length).toBe(2)
+    })
+
+    it('源连接不存在时不报错，凭据为空', async () => {
+      const clone = await store.cloneConnection('missing-id', {
+        name: 'orphan',
+        groupId: null,
+        host: 'h',
+        port: 22,
+        username: 'u',
+        authType: 'password'
+      })
+      expect(await store.getSecret(clone.id)).toBeNull()
+    })
+  })
 })

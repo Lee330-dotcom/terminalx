@@ -4,7 +4,7 @@
  * 令牌定义与派生在 `./tokens`，终端配色在 `./xtermTheme`。
  */
 
-import { ThemeMode } from '@shared/types'
+import { ThemeMode, UiSkin } from '@shared/types'
 import { BLACK, WHITE, isDarkColor, mix } from '@shared/color'
 import {
   ResolvedMode,
@@ -29,6 +29,10 @@ export interface ThemePreset {
 /** 皮肤预设（仿 XTerminal）：强调色、底色、导航栏三件套。 */
 export const THEME_PRESETS: ThemePreset[] = [
   { id: 'bright', themeColor: '#059669', backgroundColor: '#f4f5f6', navColor: '#ffffff' },
+  { id: 'winc-paper', themeColor: '#1a1a18', backgroundColor: '#f7f6f1', navColor: '#fbfaf6' },
+  { id: 'winc-night', themeColor: '#e9e5dc', backgroundColor: '#101114', navColor: '#15171b' },
+  { id: 'termius-night', themeColor: '#4797f8', backgroundColor: '#0a1124', navColor: '#0e162b' },
+  { id: 'termius-day', themeColor: '#2f7deb', backgroundColor: '#f3f6fb', navColor: '#ffffff' },
   { id: 'dark', themeColor: '#10b981', backgroundColor: '#0d0d0d', navColor: '#151515' },
   { id: 'crimson', themeColor: '#dc2626', backgroundColor: '#1a0e0e', navColor: '#241414' },
   { id: 'emerald', themeColor: '#34d399', backgroundColor: '#0c1712', navColor: '#14241c' },
@@ -66,6 +70,7 @@ export interface ThemeSettingsLike {
   navColor: string
   themeMode: ThemeMode
   uiFont: string
+  uiSkin?: UiSkin
 }
 
 /**
@@ -142,6 +147,8 @@ function render(s: ThemeSettingsLike): ThemeTokens {
   const root = document.documentElement
   for (const [key, value] of Object.entries(vars)) root.style.setProperty(key, value)
   root.classList.toggle('dark', mode === 'dark')
+  root.dataset.skin =
+    s.uiSkin === 'winc' || s.uiSkin === 'termius' ? s.uiSkin : 'default'
   document.body.style.background = tokens.surface.bg
   applyUiFont(s.uiFont)
 

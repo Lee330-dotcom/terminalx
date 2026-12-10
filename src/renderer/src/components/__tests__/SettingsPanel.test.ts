@@ -11,10 +11,12 @@ const SETTINGS: Settings = {
   mcpPort: 8080,
   mcpToken: 'token',
   mcpDisabledTools: [],
+  mcpConfirmTimeoutMs: 120000,
   themeColor: '#10b981',
   backgroundColor: '#0d0d0d',
   navColor: '#141414',
   themeMode: 'dark',
+  uiSkin: 'default',
   uiFont: '',
   windowOpacity: 100,
   uiScale: 100,
@@ -84,7 +86,8 @@ function makeApi(): ApiMock {
       durationMs: 5
     })),
     testAi: vi.fn(async () => ({ ok: true, durationMs: 18 })),
-    diagnoseAi: vi.fn(async () => MISMATCH)
+    diagnoseAi: vi.fn(async () => MISMATCH),
+    onUpdateProgress: vi.fn(() => () => {})
   }
 }
 

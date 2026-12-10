@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createServer } from 'net'
 import { McpService, truncateExecOutput } from '../mcpService'
-import { ExecCommandResult } from '@shared/types'
+import { ExecCommandResult, McpCommandConfirm } from '@shared/types'
 
 async function getFreePort(): Promise<number> {
   return new Promise((resolvePromise, reject) => {
@@ -30,25 +30,48 @@ const CONNECTION = {
   updatedAt: 0
 }
 
+/** 写命令确认闸门的测试替身：记录请求，按测试预设的应答序列返回 */
+const approval = {
+  requests: [] as McpCommandConfirm[],
+  /** 依次消费；耗尽后默认批准 */
+  decisions: [] as boolean[],
+  execCount: 0
+}
+
 function makeCtx(port: number): unknown {
   return {
     settings: {
-      get: async () => ({ mcpEnabled: true, mcpPort: port, mcpToken: TOKEN })
+      get: async () => ({
+        mcpEnabled: true,
+        mcpPort: port,
+        mcpToken: TOKEN,
+        mcpConfirmTimeoutMs: 120000
+      })
+    },
+    commandApprovalGate: {
+      request: async (prompt: McpCommandConfirm): Promise<boolean> => {
+        approval.requests.push(prompt)
+        return approval.decisions.shift() ?? true
+      }
     },
     connections: {
+      listConnections: async () => [CONNECTION],
       listConnectionsWithStatus: async (isOnline: (id: string) => boolean) => [
         { ...CONNECTION, online: isOnline('c1') }
       ]
     },
     ssh: {
       isOnline: () => true,
-      exec: async (_id: string, command: string): Promise<ExecCommandResult> => ({
-        stdout: command === 'ls /tmp' ? 'A'.repeat(60 * 1024) : `stdout:${command}`,
-        stderr: command === 'ls /tmp' ? 'B'.repeat(8 * 1024) : '',
-        exitCode: 0,
-        truncated: false,
-        durationMs: 12
-      })
+      exec: async (_id: string, command: string): Promise<ExecCommandResult> => {
+        approval.execCount++
+        return {
+          stdout: command === 'ls /tmp' ? 'A'.repeat(60 * 1024) : `stdout:${command}`,
+          stderr: command === 'ls /tmp' ? 'B'.repeat(8 * 1024) : '',
+          exitCode: 0,
+          truncated: false,
+          durationMs: 12
+        }
+      }
     },
     sessions: {
       list: () => [
@@ -103,6 +126,9 @@ describe('McpService Streamable HTTP + Bearer 鉴权', () => {
   let port: number
 
   beforeEach(async () => {
+    approval.requests = []
+    approval.decisions = []
+    approval.execCount = 0
     port = await getFreePort()
     service = new McpService(makeCtx(port) as never)
     await service.start()
@@ -230,6 +256,59 @@ describe('McpService Streamable HTTP + Bearer 鉴权', () => {
     const bigText = big.result?.content?.[0].text ?? ''
     expect(bigText).toContain('"truncated": true')
     expect(bigText).toContain('[中间省略')
+  })
+
+  it('auto 只读命令不经过确认闸门', async () => {
+    const json = (await callTool('exec_command', {
+      connection_id: 'c1',
+      command: 'cat /tmp/test'
+    })) as { result?: { content?: { text: string }[] } }
+    expect(json.result?.content?.[0].text).toContain('stdout:cat /tmp/test')
+    expect(approval.requests).toHaveLength(0)
+    expect(approval.execCount).toBe(1)
+  })
+
+  it('confirm 写命令经用户批准后执行', async () => {
+    approval.decisions = [true]
+    const json = (await callTool('exec_command', {
+      connection_id: 'c1',
+      command: 'mkdir /tmp/x'
+    })) as { result?: { content?: { text: string }[] } }
+    const text = json.result?.content?.[0].text ?? ''
+    expect(text).toContain('stdout:mkdir /tmp/x')
+    expect(approval.requests).toHaveLength(1)
+    const prompt = approval.requests[0]
+    expect(prompt.command).toBe('mkdir /tmp/x')
+    expect(prompt.connectionId).toBe('c1')
+    expect(prompt.connectionName).toBe('web01')
+    expect(prompt.risk).toBe('medium')
+    expect(prompt.reason).toBeTruthy()
+    expect(approval.execCount).toBe(1)
+  })
+
+  it('confirm 写命令被用户拒绝后不执行并返回错误', async () => {
+    approval.decisions = [false]
+    const json = (await callTool('exec_command', {
+      connection_id: 'c1',
+      command: 'mkdir /tmp/x'
+    })) as { result?: { content?: { text: string }[] } }
+    const text = json.result?.content?.[0].text ?? ''
+    expect(text).toContain('用户拒绝执行该命令')
+    expect(text).toContain('"exit_code":null')
+    expect(approval.requests).toHaveLength(1)
+    expect(approval.execCount).toBe(0)
+  })
+
+  it('reject 命令直接拒绝，不进入确认闸门', async () => {
+    const json = (await callTool('exec_command', {
+      connection_id: 'c1',
+      command: 'ls\ncat /etc/passwd'
+    })) as { result?: { content?: { text: string }[] } }
+    const text = json.result?.content?.[0].text ?? ''
+    expect(text).toContain('命令被拒绝')
+    expect(text).not.toContain('用户拒绝执行该命令')
+    expect(approval.requests).toHaveLength(0)
+    expect(approval.execCount).toBe(0)
   })
 
   it('read_terminal 返回最近 N 行', async () => {

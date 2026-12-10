@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'crypto'
+import { randomUUID, timingSafeEqual } from 'crypto'
 import { readFileSync } from 'fs'
 import { createServer, IncomingMessage, Server, ServerResponse } from 'http'
 import { join } from 'path'
@@ -56,6 +56,25 @@ function toolError(err: unknown): { content: { type: 'text'; text: string }[]; i
   return { content: [{ type: 'text', text: `错误：${message}` }], isError: true }
 }
 
+/** 命令未执行（被策略拒绝 / 用户拒绝）的结构化返回，与执行结果同构。 */
+function execErrorResult(error: string): { content: { type: 'text'; text: string }[] } {
+  return {
+    content: [
+      {
+        type: 'text',
+        text: JSON.stringify({
+          error,
+          stdout: '',
+          stderr: '',
+          exit_code: null,
+          truncated: false,
+          duration_ms: 0
+        })
+      }
+    ]
+  }
+}
+
 function registerTools(mcp: McpServer, ctx: AppContext, disabled: ReadonlySet<string>): void {
   if (!disabled.has('list_connections')) {
     mcp.registerTool(
@@ -105,66 +124,62 @@ function registerTools(mcp: McpServer, ctx: AppContext, disabled: ReadonlySet<st
       },
       async (args): Promise<{ content: { type: 'text'; text: string }[] }> => {
         try {
+          const runExec = async (): Promise<{ content: { type: 'text'; text: string }[] }> => {
+            const result: ExecCommandResult = await ctx.ssh.exec(
+              args.connection_id,
+              args.command,
+              args.timeout
+            )
+            const { stdout, stderr, truncated } = truncateExecOutput(result.stdout, result.stderr)
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify(
+                    {
+                      stdout,
+                      stderr,
+                      exit_code: result.exitCode,
+                      truncated,
+                      duration_ms: result.durationMs
+                    },
+                    null,
+                    2
+                  )
+                }
+              ]
+            }
+          }
           // 命令策略检查：防止越界执行
           const decision = evaluateCommand(args.command)
           if (decision.verdict === 'reject') {
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: JSON.stringify({
-                    error: `命令被拒绝：${decision.reason}`,
-                    stdout: '',
-                    stderr: '',
-                    exit_code: null,
-                    truncated: false,
-                    duration_ms: 0
-                  })
-                }
-              ]
-            }
+            return execErrorResult(`命令被拒绝：${decision.reason}`)
           }
           if (decision.verdict === 'confirm') {
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: JSON.stringify({
-                    error: `命令需要人工确认：${decision.reason}（MCP 自动执行仅允许只读白名单命令）`,
-                    stdout: '',
-                    stderr: '',
-                    exit_code: null,
-                    truncated: false,
-                    duration_ms: 0
-                  })
-                }
-              ]
-            }
-          }
-          const result: ExecCommandResult = await ctx.ssh.exec(
-            args.connection_id,
-            args.command,
-            args.timeout
-          )
-          const { stdout, stderr, truncated } = truncateExecOutput(result.stdout, result.stderr)
-          return {
-            content: [
+            // 写命令：挂起请求，等应用内核确认，批准后才执行
+            const conn = (await ctx.connections.listConnections()).find(
+              (c) => c.id === args.connection_id
+            )
+            const settings = await ctx.settings.get()
+            const requestId = randomUUID()
+            const approved = await ctx.commandApprovalGate.request(
               {
-                type: 'text',
-                text: JSON.stringify(
-                  {
-                    stdout,
-                    stderr,
-                    exit_code: result.exitCode,
-                    truncated,
-                    duration_ms: result.durationMs
-                  },
-                  null,
-                  2
-                )
-              }
-            ]
+                requestId,
+                command: args.command,
+                connectionId: args.connection_id,
+                connectionName: conn?.name ?? args.connection_id,
+                reason: decision.reason,
+                risk: decision.risk
+              },
+              settings.mcpConfirmTimeoutMs
+            )
+            console.log(
+              `[mcp] 写命令${approved ? '已获批准' : '被拒绝'}：` +
+                `${args.connection_id} requestId=${requestId} command=${JSON.stringify(args.command)}`
+            )
+            if (!approved) return execErrorResult('用户拒绝执行该命令')
           }
+          return await runExec()
         } catch (err) {
           return toolError(err)
         }

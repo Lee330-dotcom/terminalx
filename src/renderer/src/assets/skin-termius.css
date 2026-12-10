@@ -1,0 +1,247 @@
+/* 深空（Termius 式）皮肤：深蓝终端底色、蓝色强调、矩形微圆角、卡片面板。
+   仅在 html[data-skin='termius'] 下生效，不改变经典与纸墨皮肤。 */
+
+html[data-skin='termius'] {
+  --tx-radius-md: 8px;
+  --tx-radius-lg: 10px;
+  --tx-radius-xl: 12px;
+}
+
+/* ---- 品牌与图标 ---- */
+html[data-skin='termius'] .brand-name {
+  font-family: var(--tx-font);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+html[data-skin='termius'] .brand-mark {
+  border-radius: 7px;
+  background: var(--tx-accent);
+  color: var(--tx-on-accent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--tx-accent) 45%, transparent),
+    0 0 16px color-mix(in srgb, var(--tx-accent) 28%, transparent);
+}
+
+html[data-skin='termius'] .brand-name span {
+  color: var(--tx-accent);
+}
+
+/* ---- 顶栏：Termius 顶部标签条 ---- */
+html[data-skin='termius'] .title-bar {
+  background: var(--tx-nav);
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='termius'] .view-switcher {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+html[data-skin='termius'] .view-switch {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 7px;
+  color: var(--tx-text-3);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+html[data-skin='termius'] .view-switch:hover:not(:disabled) {
+  background: var(--tx-hover);
+  color: var(--tx-text-2);
+}
+
+html[data-skin='termius'] .view-switch.active {
+  background: var(--tx-accent-soft);
+  color: var(--tx-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx-accent) 30%, transparent);
+}
+
+html[data-skin='termius'] .view-switch.active .el-icon {
+  color: var(--tx-accent);
+}
+
+html[data-skin='termius'] .view-count {
+  background: color-mix(in srgb, var(--tx-accent) 30%, transparent);
+  color: var(--tx-text);
+}
+
+html[data-skin='termius'] .title-search .el-input__wrapper {
+  border-radius: 8px;
+  background: var(--tx-fill);
+  border-color: var(--tx-border);
+}
+
+html[data-skin='termius'] .title-search .el-input__wrapper.is-focus {
+  background: var(--tx-card);
+  border-color: var(--tx-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tx-accent) 16%, transparent);
+}
+
+/* ---- 按钮：矩形微圆角 + 蓝色主按钮 ---- */
+html[data-skin='termius'] .el-button {
+  border-radius: var(--tx-radius-md);
+  font-weight: 500;
+}
+
+html[data-skin='termius'] .el-button--primary {
+  --el-button-bg-color: var(--tx-accent);
+  --el-button-border-color: var(--tx-accent);
+  --el-button-text-color: var(--tx-on-accent);
+  --el-button-hover-bg-color: var(--tx-accent-hover);
+  --el-button-hover-border-color: var(--tx-accent-hover);
+  --el-button-hover-text-color: var(--tx-on-accent);
+  --el-button-active-bg-color: var(--tx-accent-hover);
+  --el-button-active-border-color: var(--tx-accent-hover);
+  --el-button-disabled-bg-color: color-mix(in srgb, var(--tx-accent) 40%, transparent);
+  --el-button-disabled-border-color: transparent;
+}
+
+html[data-skin='termius'] .el-button--primary:not(.is-text):not(.is-link) {
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent),
+    0 1px 2px color-mix(in srgb, var(--tx-accent) 30%, transparent);
+}
+
+/* ---- 卡片与连接表 ---- */
+html[data-skin='termius'] .settings-card,
+html[data-skin='termius'] .conn-table {
+  background: var(--tx-card);
+  border: 1px solid var(--tx-border);
+  border-radius: var(--tx-radius-lg);
+  box-shadow: none;
+}
+
+html[data-skin='termius'] .conn-table {
+  overflow: hidden;
+}
+
+html[data-skin='termius'] .conn-table .row {
+  border-bottom: 1px solid color-mix(in srgb, var(--tx-border) 65%, transparent);
+}
+
+html[data-skin='termius'] .conn-table .row.head {
+  background: color-mix(in srgb, var(--tx-card) 88%, var(--tx-fill));
+  border-bottom: 1px solid var(--tx-border);
+  color: var(--tx-text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+html[data-skin='termius'] .conn-table .row:not(.head):hover {
+  background: color-mix(in srgb, var(--tx-accent) 6%, var(--tx-card));
+}
+
+html[data-skin='termius'] .conn-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+html[data-skin='termius'] .color-tag {
+  width: 4px;
+  height: 20px;
+  border-radius: 2px;
+}
+
+/* ---- 侧栏 ---- */
+html[data-skin='termius'] .sidebar,
+html[data-skin='termius'] .sidebar-rail {
+  background: var(--tx-nav);
+  border-right: 1px solid var(--tx-border);
+}
+
+html[data-skin='termius'] .sidebar-header {
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='termius'] .sidebar-header strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+html[data-skin='termius'] .tree-item.active {
+  color: var(--tx-text);
+  background: var(--tx-accent-soft);
+  box-shadow: inset 2px 0 0 var(--tx-accent);
+}
+
+html[data-skin='termius'] .tree-item.active .tree-icon {
+  color: var(--tx-accent);
+}
+
+html[data-skin='termius'] .tree-item.active .tree-count {
+  background: color-mix(in srgb, var(--tx-accent) 26%, transparent);
+  color: var(--tx-text);
+}
+
+/* ---- 工作区 ---- */
+html[data-skin='termius'] .workspace-toolbar h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+html[data-skin='termius'].dark .connection-center {
+  background-image: radial-gradient(
+    900px 240px at 50% -80px,
+    color-mix(in srgb, var(--tx-accent) 9%, transparent),
+    transparent 70%
+  );
+}
+
+/* 终端标签页：选中态走蓝色浅底 */
+html[data-skin='termius'] .tab {
+  border-radius: 7px;
+}
+
+html[data-skin='termius'] .tab.active {
+  background: var(--tx-accent-soft);
+  color: var(--tx-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx-accent) 30%, transparent);
+}
+
+html[data-skin='termius'] .tab-pane-count {
+  background: color-mix(in srgb, var(--tx-accent) 26%, transparent);
+  color: var(--tx-text);
+}
+
+/* ---- 弹窗与表单 ---- */
+html[data-skin='termius'] .el-dialog {
+  background: var(--tx-card);
+  border: 1px solid var(--tx-border);
+  border-radius: var(--tx-radius-xl);
+  box-shadow: 0 24px 80px color-mix(in srgb, #000 45%, transparent);
+}
+
+html[data-skin='termius'] .el-dialog__header {
+  border-bottom: 1px solid var(--tx-border);
+  padding-bottom: 14px;
+}
+
+html[data-skin='termius'] .el-input__wrapper,
+html[data-skin='termius'] .el-textarea__inner,
+html[data-skin='termius'] .el-select__wrapper {
+  border-radius: var(--tx-radius-md);
+  background: var(--tx-fill);
+  box-shadow: 0 0 0 1px var(--tx-border) inset;
+}
+
+html[data-skin='termius'] .el-input__wrapper.is-focus,
+html[data-skin='termius'] .el-select__wrapper.is-focused,
+html[data-skin='termius'] .el-textarea__inner:focus {
+  box-shadow:
+    0 0 0 1px var(--tx-accent) inset,
+    0 0 0 3px color-mix(in srgb, var(--tx-accent) 16%, transparent);
+}
+
+/* ---- 标签与徽标 ---- */
+html[data-skin='termius'] .el-tag {
+  border-radius: 6px;
+}

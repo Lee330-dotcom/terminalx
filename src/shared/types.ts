@@ -5,6 +5,8 @@ export type AuthType = 'password' | 'privateKey'
 
 /** 界面外观模式：浅色 / 深色 / 跟随系统 */
 export type ThemeMode = 'light' | 'dark' | 'system'
+/** 界面风格：经典（现有紧凑深色风）/ 纸墨（Winc 式纸感编辑风）/ 深空（Termius 式深蓝终端风） */
+export type UiSkin = 'default' | 'winc' | 'termius'
 
 export interface ConnectionMeta {
   id: string
@@ -82,6 +84,8 @@ export interface Settings {
   mcpToken: string
   /** 被禁用的 MCP 工具名（不注册到 server） */
   mcpDisabledTools: string[]
+  /** MCP 写命令执行确认的等待上限（毫秒），超时按拒绝处理 */
+  mcpConfirmTimeoutMs: number
   /** 主题色（hex），应用到 Element Plus 主色与界面强调色 */
   themeColor: string
   /** 主背景色（hex） */
@@ -90,6 +94,8 @@ export interface Settings {
   navColor: string
   /** 外观模式：浅色 / 深色 / 跟随系统 */
   themeMode: ThemeMode
+  /** 界面风格 */
+  uiSkin: UiSkin
   /** 界面字体，空串表示系统默认 */
   uiFont: string
   /** 窗口不透明度（60-100） */
@@ -392,6 +398,17 @@ export interface SessionOpenResult {
 
 // ---- MCP 工具参数与结果类型 ----
 
+/** MCP 写命令的执行确认请求（主进程 → 渲染层） */
+export interface McpCommandConfirm {
+  requestId: string
+  command: string
+  connectionId: string
+  connectionName: string
+  /** 判定原因，如"'rm' 不在只读白名单内" */
+  reason: string
+  risk: CommandRiskLevel
+}
+
 export interface ExecCommandResult {
   stdout: string
   stderr: string
@@ -494,6 +511,39 @@ export interface ImportApplyRequest {
   groupId?: string | null
 }
 
+// ---- 本机密钥管理 ----
+
+/** 私钥来源：已有文件 / 粘贴内容 / 当场生成 */
+export type PrivateKeyMode = 'file' | 'content' | 'generate'
+
+/** 生成密钥对的结果：只含公钥与元数据，绝不含私钥明文 */
+export interface KeyPairResult {
+  /** OpenSSH 公钥单行文本，用于展示与复制 */
+  publicKey: string
+  /** 私钥落盘的绝对路径（回填到 privateKeyFile） */
+  privateKeyPath: string
+  /** 'ssh-rsa' */
+  keyType: string
+  /** 位数，如 4096 */
+  bits: number
+  /** 'SHA256:...' 指纹 */
+  fingerprint: string
+}
+
+/** 扫描到的一把本机私钥：只含元数据 */
+export interface ScannedKey {
+  path: string
+  fileName: string
+  /** 'ssh-rsa' | 'ssh-ed25519' | ... */
+  keyType: string
+  bits: number
+  fingerprint: string
+  /** 是否带口令（带口令的私钥无法在扫描期读出内容，仅标记） */
+  encrypted: boolean
+  /** 是否为堡垒机可接受的 RSA 类型 */
+  compatible: boolean
+}
+
 // ---- 主机指纹 ----
 
 /** 已信任的主机公钥指纹 */
@@ -583,6 +633,9 @@ export const IpcChannels = {
   connToggleFavorite: 'conn:toggle-favorite',
   connProbe: 'conn:probe',
   connTest: 'conn:test',
+  connClone: 'conn:clone',
+  keyGenerate: 'key:generate',
+  keyScanSshDir: 'key:scan-ssh-dir',
   groupList: 'group:list',
   groupCreate: 'group:create',
   groupUpdate: 'group:update',
@@ -593,6 +646,10 @@ export const IpcChannels = {
   settingsExport: 'settings:export',
   settingsImport: 'settings:import',
   appInfo: 'app:info',
+  shellOpenExternal: 'shell:open-external',
+  updateCheck: 'update:check',
+  updateDownload: 'update:download',
+  updateInstall: 'update:install',
   sessionOpen: 'session:open',
   sessionClose: 'session:close',
   sessionInput: 'session:input',
@@ -639,6 +696,7 @@ export const IpcChannels = {
   hostKeyForget: 'host-key:forget',
   hostKeyImport: 'host-key:import',
   hostKeyRespond: 'host-key:respond',
+  mcpConfirmRespond: 'mcp:confirm-respond',
   snippetList: 'snippet:list',
   snippetUpsert: 'snippet:upsert',
   snippetDelete: 'snippet:delete',
@@ -661,8 +719,10 @@ export const IpcChannels = {
   evTransferDone: 'ev:transfer:done',
   evTransferStart: 'ev:transfer:start',
   evHostKeyPrompt: 'ev:host-key:prompt',
+  evMcpConfirm: 'ev:mcp:confirm',
   evSftpSearch: 'ev:sftp:search',
-  evTunnelState: 'ev:tunnel:state'
+  evTunnelState: 'ev:tunnel:state',
+  evUpdateProgress: 'ev:update:progress'
 } as const
 
 export interface SessionDataEvent {
@@ -715,6 +775,44 @@ export interface TransferRecord {
   finishedAt?: number
 }
 
+// ---- 软件更新 ----
+
+/** 更新包资产（主进程已按当前平台/架构筛选） */
+export interface UpdateAssetInfo {
+  name: string
+  size: number
+  url: string
+  /** GitHub API 提供的 sha256 摘要，缺失时不做校验 */
+  sha256?: string
+}
+
+/** 检查更新结果 */
+export interface UpdateCheckResult {
+  currentVersion: string
+  /** 去掉前缀 v 的版本号 */
+  latestVersion: string
+  hasUpdate: boolean
+  releasedAt?: string
+  releaseNotes?: string
+  asset?: UpdateAssetInfo
+}
+
+/** 更新包下载进度 */
+export interface UpdateProgressEvent {
+  transferred: number
+  total: number
+  /** 0-100 */
+  percent: number
+}
+
+/** 安装更新结果：安装成功会退出应用，通常不回传 */
+export interface UpdateInstallResult {
+  ok: boolean
+  error?: string
+  /** 无法自动替换（如从 dmg 运行），已代打开安装包供手动覆盖 */
+  manualOpened?: boolean
+}
+
 // ---- preload 暴露给渲染进程的 API 面 ----
 
 export interface RendererApi {
@@ -727,6 +825,15 @@ export interface RendererApi {
   probeConnections(targets: ProbeTarget[]): Promise<ProbeResult[]>
   /** 用表单值做一次性连接测试；编辑时传 existingId 可复用已保存凭据 */
   testConnection(input: ConnectionInput, existingId?: string): Promise<ConnectionTestResult>
+  /**
+   * 复制连接：主进程创建元数据并从凭据库克隆源连接凭据。
+   * 返回的新连接元数据不含任何凭据。
+   */
+  cloneConnection(sourceId: string, input: ConnectionInput): Promise<ConnectionMeta>
+  /** 生成 RSA 密钥对：私钥落盘，只返回公钥与元数据 */
+  generateKeyPair(opts: { hostHint?: string; bits?: number }): Promise<KeyPairResult>
+  /** 扫描 ~/.ssh/ 下的私钥，只返回类型与指纹等元数据 */
+  scanSshKeys(): Promise<ScannedKey[]>
   listGroups(): Promise<ConnectionGroup[]>
   createGroup(name: string): Promise<ConnectionGroup>
   updateGroup(id: string, name: string): Promise<ConnectionGroup>
@@ -737,6 +844,13 @@ export interface RendererApi {
   exportSettings(): Promise<string | null>
   importSettings(): Promise<{ ok: boolean; error?: string }>
   getAppInfo(): Promise<AppInfo>
+  /** 检查更新：优先走配置的镜像源，失败回退 GitHub Releases */
+  checkForUpdates(): Promise<UpdateCheckResult>
+  /** 下载上次检查到的新版本安装包，进度通过 ev:update:progress 推送 */
+  downloadUpdate(): Promise<{ filePath: string }>
+  /** 安装更新（会退出应用）；filePath 用于手动选择本地安装包 */
+  installUpdate(filePath?: string): Promise<UpdateInstallResult>
+  onUpdateProgress(cb: (ev: UpdateProgressEvent) => void): () => void
   openSession(connectionId: string): Promise<SessionOpenResult>
   closeSession(sessionId: string): Promise<void>
   reconnectSession(sessionId: string): Promise<void>
@@ -801,6 +915,8 @@ export interface RendererApi {
   getPathForFile(file: unknown): string
   openFileDialog(): Promise<string | null>
   openDirectoryDialog(): Promise<string | null>
+  /** 用系统默认浏览器打开外部链接 */
+  openExternal(url: string): Promise<void>
   importPreview(request: ImportPreviewRequest): Promise<ImportPreview>
   importApply(request: ImportApplyRequest): Promise<ImportResult>
   /** 已信任的主机指纹列表 */
@@ -813,6 +929,10 @@ export interface RendererApi {
   respondHostKey(requestId: string, accept: boolean): Promise<boolean>
   /** 订阅主机指纹确认请求 */
   onHostKeyPrompt(cb: (prompt: HostKeyPrompt) => void): () => void
+  /** 应答一次 MCP 写命令执行确认 */
+  respondMcpConfirm(requestId: string, approved: boolean): void
+  /** 订阅 MCP 写命令执行确认请求 */
+  onMcpConfirm(cb: (prompt: McpCommandConfirm) => void): () => void
   /** 读取快捷命令库（分组 + 快捷命令） */
   listSnippets(): Promise<SnippetLibrary>
   /** 新建或更新一条快捷命令 */

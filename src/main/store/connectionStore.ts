@@ -128,6 +128,28 @@ export class ConnectionStore {
     }
   }
 
+  /**
+   * 复制连接：新建元数据，并把源连接的凭据整份克隆到新 id。
+   *
+   * 凭据只在主进程内流转，不经渲染层；渲染层在克隆场景拿不到源私钥是预期行为。
+   * 用户在克隆表单里显式填了凭据时以用户输入为准，未填才克隆源凭据。
+   */
+  async cloneConnection(sourceId: string, input: ConnectionInput): Promise<ConnectionMeta> {
+    const data = await this.load()
+    const meta = this.toMeta(input, Date.now())
+    data.connections.push(meta)
+    await this.save(data)
+
+    await this.saveSecret(meta.id, input)
+    const userFilledSecret =
+      input.password != null || input.privateKeyFile != null || input.privateKeyContent != null
+    if (userFilledSecret) return meta
+
+    const source = await this.vault.get(sourceId)
+    if (source) await this.vault.set(meta.id, source)
+    return meta
+  }
+
   async deleteConnection(id: string): Promise<void> {
     const data = await this.load()
     data.connections = data.connections.filter((c) => c.id !== id)
