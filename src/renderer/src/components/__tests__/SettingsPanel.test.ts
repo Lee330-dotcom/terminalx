@@ -36,6 +36,8 @@ const SETTINGS: Settings = {
   commandApprovalMode: 'auto',
   transferSizeLimitMB: 1024,
   transferConcurrency: 2,
+  sessionRecordingEnabled: false,
+  sessionLogEnabled: false,
   localShell: { shell: '', args: [], cwd: '', env: {} }
 }
 

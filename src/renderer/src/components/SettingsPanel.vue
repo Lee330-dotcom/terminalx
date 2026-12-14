@@ -16,7 +16,8 @@ import {
   Plus,
   Refresh,
   Search,
-  Setting
+  Setting,
+  VideoCamera
 } from '@element-plus/icons-vue'
 import {
   AiDiagnoseConfidence,
@@ -65,6 +66,7 @@ const sections = [
   { id: 'snippets', key: 'snippet.section', icon: EditPen },
   { id: 'local', key: 'local.section', icon: Monitor },
   { id: 'transfer', key: 'settings.transfer', icon: FolderOpened },
+  { id: 'recording', key: 'settings.recording', icon: VideoCamera },
   { id: 'backup', key: 'settings.backup', icon: Files },
   { id: 'system', key: 'settings.system', icon: Setting }
 ]
@@ -1701,6 +1703,35 @@ onUnmounted(() => {
                   size="small"
                   style="width: 140px"
                   @change="save({ transferConcurrency })"
+                />
+              </div>
+            </SettingsGroup>
+          </template>
+
+          <!-- 录制与日志（A8） -->
+          <template v-if="activeSection === 'recording' && settings">
+            <SettingsGroup
+              :title="t('recording.section')"
+              :description="t('recording.sectionDesc')"
+            >
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('recording.enable') }}</div>
+                  <div class="setting-desc">{{ t('recording.enableDesc') }}</div>
+                </div>
+                <el-switch
+                  :model-value="settings.sessionRecordingEnabled"
+                  @change="(v) => save({ sessionRecordingEnabled: v as boolean })"
+                />
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('recording.logEnable') }}</div>
+                  <div class="setting-desc">{{ t('recording.logEnableDesc') }}</div>
+                </div>
+                <el-switch
+                  :model-value="settings.sessionLogEnabled"
+                  @change="(v) => save({ sessionLogEnabled: v as boolean })"
                 />
               </div>
             </SettingsGroup>

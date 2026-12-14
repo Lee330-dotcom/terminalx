@@ -24,6 +24,14 @@ const AUTO_CD_RULES: AutoCdRule[] = [
 
 export type ConnectionNameLookup = (connectionId: string) => Promise<{ name: string } | null>
 
+/** 会话录制挂钩（A8）：在输出合并点旁路记录，不影响原有收发 */
+export interface SessionRecordingSink {
+  start(sessionId: string, connectionId: string): void
+  size(sessionId: string, cols: number, rows: number): void
+  output(sessionId: string, data: Buffer): void
+  stop(sessionId: string): void
+}
+
 export interface SessionEventSink {
   emitData(sessionId: string, data: Uint8Array): void
   emitStatus(sessionId: string, status: SessionStatus, errorMessage?: string): void
@@ -60,7 +68,8 @@ export class SessionManager {
   constructor(
     private readonly connections: ConnectionManager,
     private readonly sink: SessionEventSink,
-    private readonly lookupConnection?: ConnectionNameLookup
+    private readonly lookupConnection?: ConnectionNameLookup,
+    private readonly recorder?: SessionRecordingSink
   ) {}
 
   private flush(session: TerminalSession): void {
@@ -71,6 +80,7 @@ export class SessionManager {
     if (session.pending.length === 0) return
     const chunk = Buffer.concat(session.pending)
     session.pending = []
+    this.recorder?.output(session.id, chunk)
     this.sink.emitData(session.id, new Uint8Array(chunk))
     // 滚动缓冲：解码后按行拆分（与终端显示共用同一字节流）。
     // 没有换行符的尾段留到下次拼接，避免 cat/tail 的同一行被拆成多条；
@@ -110,6 +120,7 @@ export class SessionManager {
       attachId: 0
     }
     this.sessions.set(session.id, session)
+    this.recorder?.start(session.id, connectionId)
     this.setStatus(session, 'connecting')
     void this.attachShell(session)
     return { sessionId: session.id }
@@ -164,6 +175,7 @@ export class SessionManager {
           // 远端主动断开说明会话已终止（堡垒机会整体拆除 SSH 会话），
           // 放弃引用；若该连接仍被其它会话（如同主机的其它分屏）持有则保留连接
           handle?.drop()
+          this.recorder?.stop(session.id)
           this.setStatus(session, 'disconnected')
         }
       })
@@ -238,6 +250,7 @@ export class SessionManager {
     if (!session) return
     // 连接建立前也记住尺寸，供 openShell / 重连使用
     session.size = { cols, rows }
+    this.recorder?.size(sessionId, cols, rows)
     if (session.stream) session.stream.setWindow(rows, cols, 0, 0)
   }
 
@@ -246,6 +259,7 @@ export class SessionManager {
     if (!session) return
     session.closedByUser = true
     this.flush(session)
+    this.recorder?.stop(sessionId)
     this.clearAutoCd(session)
     session.stream?.end()
     session.stream = null

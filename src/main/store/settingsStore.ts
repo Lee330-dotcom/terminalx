@@ -178,6 +178,8 @@ function defaultSettings(): Settings {
     commandApprovalMode: DEFAULT_COMMAND_APPROVAL_MODE,
     transferSizeLimitMB: DEFAULT_TRANSFER_SIZE_LIMIT_MB,
     transferConcurrency: DEFAULT_TRANSFER_CONCURRENCY,
+    sessionRecordingEnabled: false,
+    sessionLogEnabled: false,
     localShell: defaultLocalShellConfig()
   }
 }
@@ -208,7 +210,15 @@ function migrateThemeMode(
 }
 
 export class SettingsStore {
+  /** 最近一次读取/写入的快照：供同步读取开关状态的旁路逻辑使用 */
+  private cached: Settings | null = null
+
   constructor(private readonly file: string) {}
+
+  /** 已加载的设置快照；尚未加载时为 null。 */
+  current(): Settings | null {
+    return this.cached
+  }
 
   async get(): Promise<Settings> {
     try {
@@ -251,12 +261,14 @@ export class SettingsStore {
       } as Settings & { followSystemTheme?: boolean; aiAutoExecute?: boolean }
       delete next.followSystemTheme
       delete next.aiAutoExecute
+      this.cached = next
       return next
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         // 首次读取：生成默认配置（含随机 token）并持久化
         const settings = defaultSettings()
         await writeJsonAtomic(this.file, settings)
+        this.cached = settings
         return settings
       }
       throw err
@@ -298,6 +310,7 @@ export class SettingsStore {
       next.localShell = normalizeLocalShellConfig(patch.localShell)
     }
     await writeJsonAtomic(this.file, next)
+    this.cached = next
     return next
   }
 
@@ -352,6 +365,7 @@ export class SettingsStore {
     delete next.followSystemTheme
     delete next.aiAutoExecute
     await writeJsonAtomic(this.file, next)
+    this.cached = next
     return next
   }
 
@@ -359,6 +373,7 @@ export class SettingsStore {
     const current = await this.get()
     const next: Settings = { ...current, mcpToken: randomBytes(32).toString('hex') }
     await writeJsonAtomic(this.file, next)
+    this.cached = next
     return next.mcpToken
   }
 }

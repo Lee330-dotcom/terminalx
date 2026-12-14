@@ -302,6 +302,29 @@ export function registerIpcHandlers(ctx: AppContext): void {
     ctx.metrics.stop(connectionId)
   })
 
+  // ---- 会话录制（A8）----
+  ipcMain.handle(IpcChannels.recordingList, () => ctx.recordings.list())
+  ipcMain.handle(IpcChannels.recordingRead, (_e, id: string) => ctx.recordings.read(id))
+  ipcMain.handle(IpcChannels.recordingDelete, (_e, id: string) => ctx.recordings.delete(id))
+  ipcMain.handle(
+    IpcChannels.recordingExport,
+    async (e, id: string, title?: string): Promise<{ path: string } | null> => {
+      const content = await ctx.recordings.buildAsciinema(id, title)
+      if (!content) throw new Error('录制文件不存在或已损坏')
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const opts = {
+        defaultPath: `${id}.cast`,
+        filters: [{ name: 'asciinema', extensions: ['cast'] }]
+      }
+      const result = win
+        ? await dialog.showSaveDialog(win, opts)
+        : await dialog.showSaveDialog(opts)
+      if (result.canceled || !result.filePath) return null
+      await fs.writeFile(result.filePath, content, 'utf8')
+      return { path: result.filePath }
+    }
+  )
+
   // ---- 快捷命令 ----
   ipcMain.handle(IpcChannels.snippetList, () => ctx.snippets.list())
   ipcMain.handle(IpcChannels.snippetUpsert, (_e, input: SnippetInput) => ctx.snippets.upsert(input))

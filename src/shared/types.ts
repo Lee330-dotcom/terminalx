@@ -142,6 +142,10 @@ export interface Settings {
   transferSizeLimitMB: number
   /** 传输队列并发数（1-4） */
   transferConcurrency: number
+  /** 自动录制会话输出（AES-256-GCM 加密落盘） */
+  sessionRecordingEnabled: boolean
+  /** 同时写纯文本会话日志（明文，默认关闭） */
+  sessionLogEnabled: boolean
   /** 本地终端（local shell）启动配置 */
   localShell: LocalShellConfig
 }
@@ -891,6 +895,10 @@ export const IpcChannels = {
   tunnelStop: 'tunnel:stop',
   metricsStart: 'metrics:start',
   metricsStop: 'metrics:stop',
+  recordingList: 'recording:list',
+  recordingRead: 'recording:read',
+  recordingDelete: 'recording:delete',
+  recordingExport: 'recording:export',
   // 主进程 -> 渲染进程事件
   evAiChunk: 'ev:ai:chunk',
   evAiDone: 'ev:ai:done',
@@ -907,8 +915,45 @@ export const IpcChannels = {
   evSftpSearch: 'ev:sftp:search',
   evTunnelState: 'ev:tunnel:state',
   evMetrics: 'ev:metrics',
-  evUpdateProgress: 'ev:update:progress'
+  evUpdateProgress: 'ev:update:progress',
+  evRecordingState: 'ev:recording:state'
 } as const
+
+/** 会话录制元数据（加密文件首条事件） */
+export interface RecordingMeta {
+  version: 1
+  sessionId: string
+  connectionId: string
+  startedAt: number
+  cols: number
+  rows: number
+}
+
+/** 录制事件：相对开始时刻的毫秒数与输出块（base64） */
+export interface RecordingEvent {
+  t: number
+  d: string
+}
+
+export interface RecordingSummary {
+  id: string
+  connectionId: string
+  startedAt: number
+  durationMs: number
+  sizeBytes: number
+  cols: number
+  rows: number
+}
+
+export interface RecordingData {
+  meta: RecordingMeta
+  events: RecordingEvent[]
+}
+
+export interface RecordingStateEvent {
+  sessionId: string
+  active: boolean
+}
 
 export interface SessionDataEvent {
   sessionId: string
@@ -1048,6 +1093,13 @@ export interface RendererApi {
   listLocalShells(): Promise<LocalShellCandidate[]>
   onSessionData(cb: (ev: SessionDataEvent) => void): () => void
   onSessionStatus(cb: (ev: SessionStatusEvent) => void): () => void
+  /** 会话录制（A8）：加密录制文件列表与读取 */
+  listRecordings(): Promise<RecordingSummary[]>
+  readRecording(id: string): Promise<RecordingData | null>
+  deleteRecording(id: string): Promise<void>
+  /** 导出 asciinema v2；返回保存路径，取消时为 null */
+  exportRecording(id: string, title?: string): Promise<{ path: string } | null>
+  onRecordingState(cb: (ev: RecordingStateEvent) => void): () => void
   aiStatus(): Promise<AiStatus>
   /** 发起只读分析，请求在后台流式推送；调用方需先自行生成 requestId */
   aiAnalyze(request: AiAnalysisRequest): Promise<void>

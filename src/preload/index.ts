@@ -10,6 +10,7 @@ import {
   McpActivityEvent,
   McpCommandConfirm,
   MetricsEvent,
+  RecordingStateEvent,
   RendererApi,
   SessionDataEvent,
   SessionStatusEvent,
@@ -71,6 +72,15 @@ const api: RendererApi = {
     const listener: (e: IpcRendererEvent, ev: SessionStatusEvent) => void = (_e, ev) => cb(ev)
     ipcRenderer.on(IpcChannels.evSessionStatus, listener)
     return () => ipcRenderer.removeListener(IpcChannels.evSessionStatus, listener)
+  },
+  listRecordings: () => ipcRenderer.invoke(IpcChannels.recordingList),
+  readRecording: (id) => ipcRenderer.invoke(IpcChannels.recordingRead, id),
+  deleteRecording: (id) => ipcRenderer.invoke(IpcChannels.recordingDelete, id),
+  exportRecording: (id, title) => ipcRenderer.invoke(IpcChannels.recordingExport, id, title),
+  onRecordingState: (cb): (() => void) => {
+    const listener: (e: IpcRendererEvent, ev: RecordingStateEvent) => void = (_e, ev) => cb(ev)
+    ipcRenderer.on(IpcChannels.evRecordingState, listener)
+    return () => ipcRenderer.removeListener(IpcChannels.evRecordingState, listener)
   },
   aiStatus: () => ipcRenderer.invoke(IpcChannels.aiStatus),
   aiAnalyze: (request) => ipcRenderer.invoke(IpcChannels.aiAnalyze, request),

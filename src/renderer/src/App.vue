@@ -18,7 +18,8 @@ import {
   Refresh,
   Search,
   Setting,
-  Upload
+  Upload,
+  VideoCamera
 } from '@element-plus/icons-vue'
 import ConnectionTree from './components/ConnectionTree.vue'
 import ConnectionTable from './components/ConnectionTable.vue'
@@ -33,6 +34,7 @@ import ImportDialog from './components/ImportDialog.vue'
 import HostKeyDialog from './components/HostKeyDialog.vue'
 import McpConfirmDialog from './components/McpConfirmDialog.vue'
 import McpActivityPanel from './components/McpActivityPanel.vue'
+import RecordingsDialog from './components/RecordingsDialog.vue'
 import SnippetRunnerDialog from './components/SnippetRunnerDialog.vue'
 import WorkspaceGrid from './components/workspace/WorkspaceGrid.vue'
 import { useWorkspaceStore, PaneState } from './stores/workspace'
@@ -70,6 +72,16 @@ const editingId = ref('')
 const cloneFromId = ref('')
 const settingsVisible = ref(false)
 const importVisible = ref(false)
+const recordingsVisible = ref(false)
+/** 正在加密录制的会话（标签红点） */
+const recordingSessions = ref<Set<string>>(new Set())
+let unsubRecordingState: (() => void) | null = null
+
+function isTabRecording(tabId: string): boolean {
+  return workspaceStore
+    .tabPanes(tabId)
+    .some((pane) => pane.sessionId !== null && recordingSessions.value.has(pane.sessionId))
+}
 const epLocale = computed(() => (currentLang() === 'zh-CN' ? zhCn : en))
 const sftpVisible = ref(true)
 const search = ref('')
@@ -463,11 +475,18 @@ onMounted(() => {
   mcpConfirmStore.ensurePromptListener()
   mcpActivityStore.ensureListener()
   void snippetStore.load()
+  unsubRecordingState = window.api.onRecordingState((ev) => {
+    const next = new Set(recordingSessions.value)
+    if (ev.active) next.add(ev.sessionId)
+    else next.delete(ev.sessionId)
+    recordingSessions.value = next
+  })
   document.addEventListener('keydown', onGlobalKeydown)
 })
 
 onUnmounted(() => {
   stopSftpResize()
+  unsubRecordingState?.()
   document.removeEventListener('keydown', onGlobalKeydown)
 })
 </script>
@@ -680,6 +699,11 @@ onUnmounted(() => {
                 @click="workspaceStore.setActiveTab(tab.id)"
               >
                 <span class="tab-title">{{ tab.title }}</span>
+                <span
+                  v-if="isTabRecording(tab.id)"
+                  class="tab-rec-dot"
+                  :title="t('recording.recordingNow')"
+                />
                 <span v-if="workspaceStore.tabPanes(tab.id).length > 1" class="tab-pane-count">
                   {{ workspaceStore.tabPanes(tab.id).length }}
                 </span>
@@ -755,6 +779,12 @@ onUnmounted(() => {
                     ✦ {{ t('ws.aiSummary') }}
                   </span>
                 </el-tooltip>
+                <el-tooltip placement="bottom" :content="t('recording.entryDesc')">
+                  <span class="sub-tab recording-entry-btn" @click="recordingsVisible = true">
+                    <el-icon><VideoCamera /></el-icon>
+                    {{ t('recording.entry') }}
+                  </span>
+                </el-tooltip>
                 <el-tooltip
                   v-if="focusedPane?.status === 'connected' && focusedPane?.sessionType !== 'local'"
                   placement="bottom"
@@ -819,6 +849,7 @@ onUnmounted(() => {
         :clone-from-id="cloneFromId"
       />
       <SettingsPanel v-model:visible="settingsVisible" />
+      <RecordingsDialog v-model:visible="recordingsVisible" />
       <ImportDialog v-model:visible="importVisible" @imported="appStore.refresh()" />
       <HostKeyDialog />
       <McpConfirmDialog />
@@ -1424,6 +1455,23 @@ onUnmounted(() => {
   color: var(--tx-accent-hover);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
+}
+.tab-rec-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tx-danger);
+  animation: rec-pulse 1.6s ease-in-out infinite;
+}
+@keyframes rec-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 .tab-add {
   display: inline-flex;

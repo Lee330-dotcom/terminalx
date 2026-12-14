@@ -27,6 +27,8 @@ import { TunnelService } from './ssh/tunnelService'
 import { MetricsService } from './ssh/metricsService'
 import { TunnelStore } from './store/tunnelStore'
 import { UpdateService } from './update/updateService'
+import { SessionRecorder } from './recording/sessionRecorder'
+import { loadOrCreateRecordingKey } from './recording/recordingCipher'
 
 /** 应用级单例：存储与服务的统一入口。 */
 export class AppContext {
@@ -53,6 +55,8 @@ export class AppContext {
   readonly tunnels: TunnelService
   /** 服务器资源监控采集（A5） */
   readonly metrics: MetricsService
+  /** 会话输出录制（A8） */
+  readonly recordings: SessionRecorder
   /** 软件更新（GitHub Releases） */
   readonly updates: UpdateService
 
@@ -115,10 +119,35 @@ export class AppContext {
         if (status !== 'connected') this.agent?.reset(sessionId)
       }
     }
-    this.sessions = new SessionManager(this.ssh, sink, async (connectionId) => {
-      const meta = (await this.connections.listConnections()).find((c) => c.id === connectionId)
-      return meta ? { name: meta.name } : null
+    this.recordings = new SessionRecorder({
+      dir: join(userDataDir, 'recordings'),
+      key: loadOrCreateRecordingKey(
+        join(userDataDir, 'recordings.key'),
+        new SafeStorageProtector()
+      ),
+      flags: () => {
+        const current = this.settings.current()
+        return {
+          recordingEnabled: current?.sessionRecordingEnabled ?? false,
+          logEnabled: current?.sessionLogEnabled ?? false
+        }
+      },
+      onStateChange: (sessionId, active) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          win.webContents.send(IpcChannels.evRecordingState, { sessionId, active })
+        }
+      }
     })
+
+    this.sessions = new SessionManager(
+      this.ssh,
+      sink,
+      async (connectionId) => {
+        const meta = (await this.connections.listConnections()).find((c) => c.id === connectionId)
+        return meta ? { name: meta.name } : null
+      },
+      this.recordings
+    )
 
     // 本地终端复用同一条数据/状态通道：渲染层的终端组件无需区分会话来源
     this.localShells = new LocalShellService(sink)

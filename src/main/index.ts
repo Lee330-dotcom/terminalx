@@ -149,6 +149,8 @@ app.on('before-quit', () => {
   void ctx.tunnels.dispose()
   // 停止资源采集轮询
   ctx.metrics.stopAll()
+  // 收尾尚未关闭的会话录制文件
+  void ctx.recordings.closeAll()
 })
 
 // Quit when all windows are closed, except on macOS. There, it's common
