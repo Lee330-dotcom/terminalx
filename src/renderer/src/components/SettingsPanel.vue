@@ -5,6 +5,7 @@ import {
   Brush,
   Close,
   Connection,
+  Cpu,
   Download,
   EditPen,
   Files,
@@ -27,6 +28,7 @@ import {
   LocalShellCandidate,
   LocalShellConfig,
   Settings,
+  TerminalCursorStyle,
   ThemeMode,
   UiSkin,
   UpdateCheckResult
@@ -55,6 +57,7 @@ const searchQuery = ref('')
 
 const sections = [
   { id: 'theme', key: 'settings.theme', icon: Brush },
+  { id: 'terminal', key: 'settings.terminal', icon: Cpu },
   { id: 'update', key: 'settings.update', icon: Download },
   { id: 'ai', key: 'settings.ai', icon: MagicStick },
   { id: 'mcp', key: 'settings.mcp', icon: Connection },
@@ -88,6 +91,15 @@ const fontOptions = computed(() => [
   { label: 'PingFang SC', value: 'PingFang SC' },
   { label: 'Microsoft YaHei', value: 'Microsoft YaHei' },
   { label: 'Helvetica Neue', value: 'Helvetica Neue' }
+])
+const terminalFontOptions = computed(() => [
+  { label: t('terminal.fontSystem'), value: '' },
+  { label: 'JetBrains Mono', value: "'JetBrains Mono', monospace" },
+  { label: 'Fira Code', value: "'Fira Code', monospace" },
+  { label: 'Source Code Pro', value: "'Source Code Pro', monospace" },
+  { label: 'SF Mono', value: "'SF Mono', monospace" },
+  { label: 'Hack', value: 'Hack, monospace' },
+  { label: 'Menlo', value: 'Menlo, monospace' }
 ])
 
 const toolGroups = [
@@ -166,6 +178,11 @@ const changelog = [
 const windowOpacity = ref(100)
 const uiScale = ref(100)
 const uiFont = ref('')
+const terminalFontFamily = ref('')
+const terminalFontSize = ref(13)
+const terminalLineHeight = ref(1.2)
+const terminalCursorStyle = ref<TerminalCursorStyle>('block')
+const terminalCursorBlink = ref(true)
 const mcpPort = ref(8080)
 const mcpConfirmTimeoutMs = ref(120000)
 /** 「开放主机」清单：MCP 可访问的连接集合 */
@@ -253,6 +270,11 @@ function syncLocalRefs(): void {
   windowOpacity.value = s.windowOpacity
   uiScale.value = s.uiScale
   uiFont.value = s.uiFont
+  terminalFontFamily.value = s.terminalFontFamily
+  terminalFontSize.value = s.terminalFontSize
+  terminalLineHeight.value = s.terminalLineHeight
+  terminalCursorStyle.value = s.terminalCursorStyle
+  terminalCursorBlink.value = s.terminalCursorBlink
   mcpPort.value = s.mcpPort
   mcpConfirmTimeoutMs.value = s.mcpConfirmTimeoutMs
   closeButtonAction.value = s.closeButtonAction
@@ -266,6 +288,11 @@ async function save(patch: Partial<Omit<Settings, 'mcpToken'>>): Promise<void> {
   } catch (err) {
     ElMessage.error(t('settings.saveFailed', { err: String(err) }))
   }
+}
+
+function onCursorStyleChange(value: string): void {
+  terminalCursorStyle.value = value as TerminalCursorStyle
+  void save({ terminalCursorStyle: value as TerminalCursorStyle })
 }
 
 /** 依据底色深浅推导外观模式：选了深色底就进深色模式，浅色底进浅色模式。 */
@@ -1014,6 +1041,93 @@ onUnmounted(() => {
                   />
                   <span class="slider-value">{{ uiScale }}%</span>
                 </div>
+              </div>
+            </SettingsGroup>
+          </template>
+
+          <!-- 终端外观 -->
+          <template v-if="activeSection === 'terminal' && settings">
+            <SettingsGroup
+              :title="t('terminal.appearance')"
+              :description="t('terminal.appearanceDesc')"
+            >
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-label">{{ t('terminal.font') }}</div>
+                  <div class="setting-desc">{{ t('terminal.fontDesc') }}</div>
+                </div>
+                <el-select
+                  v-model="terminalFontFamily"
+                  filterable
+                  allow-create
+                  default-first-option
+                  :placeholder="t('terminal.fontSystem')"
+                  style="width: 220px"
+                  @change="save({ terminalFontFamily })"
+                >
+                  <el-option
+                    v-for="f in terminalFontOptions"
+                    :key="f.label"
+                    :label="f.label"
+                    :value="f.value"
+                  />
+                </el-select>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-label">{{ t('terminal.fontSize') }}</div>
+                  <div class="setting-desc">{{ t('terminal.fontSizeDesc') }}</div>
+                </div>
+                <div class="slider-wrap">
+                  <el-slider
+                    v-model="terminalFontSize"
+                    :min="10"
+                    :max="24"
+                    style="width: 220px"
+                    @change="save({ terminalFontSize })"
+                  />
+                  <span class="slider-value">{{ terminalFontSize }}px</span>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-label">{{ t('terminal.lineHeight') }}</div>
+                  <div class="setting-desc">{{ t('terminal.lineHeightDesc') }}</div>
+                </div>
+                <div class="slider-wrap">
+                  <el-slider
+                    v-model="terminalLineHeight"
+                    :min="1"
+                    :max="2"
+                    :step="0.05"
+                    style="width: 220px"
+                    @change="save({ terminalLineHeight })"
+                  />
+                  <span class="slider-value">{{ terminalLineHeight.toFixed(2) }}×</span>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-label">{{ t('terminal.cursorStyle') }}</div>
+                  <div class="setting-desc">{{ t('terminal.cursorStyleDesc') }}</div>
+                </div>
+                <SettingsSegmented
+                  :model-value="terminalCursorStyle"
+                  :ariaLabel="t('terminal.cursorStyle')"
+                  :options="[
+                    { value: 'block', label: t('terminal.cursorBlock') },
+                    { value: 'bar', label: t('terminal.cursorBar') },
+                    { value: 'underline', label: t('terminal.cursorUnderline') }
+                  ]"
+                  @update:model-value="onCursorStyleChange"
+                />
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-label">{{ t('terminal.cursorBlink') }}</div>
+                  <div class="setting-desc">{{ t('terminal.cursorBlinkDesc') }}</div>
+                </div>
+                <el-switch v-model="terminalCursorBlink" @change="save({ terminalCursorBlink })" />
               </div>
             </SettingsGroup>
           </template>

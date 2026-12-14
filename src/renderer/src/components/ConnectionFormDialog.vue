@@ -253,11 +253,12 @@ async function test(): Promise<void> {
     @update:model-value="emit('update:visible', $event)"
   >
     <div class="conn-dialog">
-      <div class="conn-side">
-        <div class="nav-item active">{{ t('form.basicInfo') }}</div>
-      </div>
-      <div class="conn-body">
-        <el-form label-width="120px" label-position="left">
+      <el-form label-width="110px" label-position="left">
+        <section class="form-card">
+          <div class="form-card-head">
+            <span class="form-card-title">{{ t('form.basicInfo') }}</span>
+            <span class="form-card-desc">{{ t('form.basicInfoDesc') }}</span>
+          </div>
           <el-form-item :label="t('form.name')" required>
             <el-input v-model="form.name" :placeholder="t('form.namePlaceholder')" />
           </el-form-item>
@@ -288,6 +289,19 @@ async function test(): Promise<void> {
             </div>
             <div class="form-hint">{{ t('form.addressHint') }}</div>
           </el-form-item>
+          <el-form-item :label="t('form.remark')">
+            <el-input v-model="form.remark" type="textarea" :rows="2" />
+          </el-form-item>
+          <el-form-item :label="t('form.colorTag')">
+            <el-color-picker v-model="form.color" />
+          </el-form-item>
+        </section>
+
+        <section class="form-card">
+          <div class="form-card-head">
+            <span class="form-card-title">{{ t('form.authInfo') }}</span>
+            <span class="form-card-desc">{{ t('form.authInfoDesc') }}</span>
+          </div>
           <el-form-item :label="t('form.authType')">
             <el-select v-model="form.authType" class="auth-select">
               <el-option value="password" :label="t('form.password')" />
@@ -393,11 +407,7 @@ async function test(): Promise<void> {
                           {{ key.fingerprint }}
                         </div>
                       </div>
-                      <el-button
-                        size="small"
-                        :disabled="!key.compatible"
-                        @click="useScanned(key)"
-                      >
+                      <el-button size="small" :disabled="!key.compatible" @click="useScanned(key)">
                         {{ key.compatible ? t('form.useKey') : t('form.keyUnavailable') }}
                       </el-button>
                     </div>
@@ -435,9 +445,13 @@ async function test(): Promise<void> {
               />
             </el-form-item>
           </template>
-          <el-form-item :label="t('form.remark')">
-            <el-input v-model="form.remark" type="textarea" :rows="2" />
-          </el-form-item>
+        </section>
+
+        <section class="form-card">
+          <div class="form-card-head">
+            <span class="form-card-title">{{ t('form.advancedInfo') }}</span>
+            <span class="form-card-desc">{{ t('form.advancedInfoDesc') }}</span>
+          </div>
           <el-form-item :label="t('form.timeout')">
             <el-input-number
               v-model="form.timeoutMs"
@@ -474,15 +488,13 @@ async function test(): Promise<void> {
                 type="info"
                 effect="plain"
               >
-                {{ t('jumpChain.order', { n: idx + 1 }) }} · {{ store.connections.find((c) => c.id === id)?.name ?? id }}
+                {{ t('jumpChain.order', { n: idx + 1 }) }} ·
+                {{ store.connections.find((c) => c.id === id)?.name ?? id }}
               </el-tag>
             </div>
           </el-form-item>
-          <el-form-item :label="t('form.colorTag')">
-            <el-color-picker v-model="form.color" />
-          </el-form-item>
-        </el-form>
-      </div>
+        </section>
+      </el-form>
     </div>
     <template #footer>
       <div class="dialog-footer">
@@ -504,37 +516,37 @@ async function test(): Promise<void> {
 }
 
 .conn-dialog {
-  display: flex;
-  align-items: stretch;
-  min-height: 440px;
-}
-
-.conn-side {
-  width: 140px;
-  flex-shrink: 0;
-  padding: 12px 8px;
-  border-right: 1px solid var(--tx-border);
-  background: var(--tx-fill);
-}
-
-.nav-item {
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  color: var(--tx-text-2);
-  cursor: pointer;
-}
-
-.nav-item.active {
-  background: color-mix(in srgb, var(--tx-accent) 14%, transparent);
-  color: var(--tx-accent);
-}
-
-.conn-body {
-  flex: 1;
-  padding: 18px 20px 4px;
+  max-height: 560px;
   overflow-y: auto;
-  max-height: 520px;
+  padding: 16px 20px 8px;
+}
+
+.form-card {
+  margin-bottom: 12px;
+  padding: 12px 16px 4px;
+  border: 1px solid var(--tx-border);
+  border-radius: 10px;
+  background: var(--tx-panel);
+}
+.form-card:last-child {
+  margin-bottom: 0;
+}
+.form-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--tx-border);
+}
+.form-card-title {
+  color: var(--tx-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.form-card-desc {
+  color: var(--tx-text-3);
+  font-size: 11px;
 }
 
 .address-row {

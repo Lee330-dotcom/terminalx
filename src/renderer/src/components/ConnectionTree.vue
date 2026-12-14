@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive } from 'vue'
+import { computed, onMounted, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowRight, Folder, Setting } from '@element-plus/icons-vue'
 import { useAppStore } from '../stores/app'
@@ -9,6 +9,8 @@ import type { ConnectionFilter } from '../filter'
 
 const props = defineProps<{
   filter: ConnectionFilter
+  /** 从会话视图进入连接中心时自动展开「最近」分组 */
+  autoExpandRecent?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -22,13 +24,29 @@ const sessionStore = useSessionStore()
 const favoriteCount = computed(() => store.connections.filter((c) => c.favorite).length)
 const recentIds = computed(() => sessionStore.recentIds.slice(0, 7))
 const frequentIds = computed(() => sessionStore.frequentIds.slice(0, 7))
+const favoriteConnections = computed(() => store.connections.filter((c) => c.favorite))
+
+/** 最近/常用只存 ID，连接被删除时退化为显示 ID */
+function resolveConn(id: string): { id: string; name: string; online: boolean; favorite: boolean } {
+  const c = store.connections.find((x) => x.id === id)
+  return { id, name: c?.name ?? id, online: c?.online ?? false, favorite: c?.favorite ?? false }
+}
+const recentConnections = computed(() => recentIds.value.map(resolveConn))
+const frequentConnections = computed(() => frequentIds.value.map(resolveConn))
 
 // 树节点展开状态
 const expandedGroups = reactive<Record<string, boolean>>({
   favorite: false,
-  recent: false,
+  recent: Boolean(props.autoExpandRecent),
   frequent: false
 })
+
+watch(
+  () => props.autoExpandRecent,
+  (value) => {
+    if (value) expandedGroups.recent = true
+  }
+)
 
 function toggleGroup(key: string): void {
   expandedGroups[key] = !expandedGroups[key]
@@ -122,12 +140,15 @@ onMounted(() => store.refresh())
       </div>
       <div v-show="expandedGroups.favorite" class="tree-children">
         <div
-          v-for="c in store.connections.filter((x) => x.favorite)"
+          v-for="c in favoriteConnections"
           :key="c.id"
           class="tree-item child-item"
           @click="emit('changeFilter', { kind: 'favorite' })"
         >
+          <span class="status-dot" :class="{ online: c.online }" />
           <span class="tree-label">{{ c.name }}</span>
+          <span class="proto-badge">SSH</span>
+          <span v-if="c.favorite" class="fav-star">★</span>
         </div>
       </div>
     </div>
@@ -144,14 +165,15 @@ onMounted(() => store.refresh())
       </div>
       <div v-show="expandedGroups.recent" class="tree-children">
         <div
-          v-for="id in recentIds"
-          :key="id"
+          v-for="c in recentConnections"
+          :key="c.id"
           class="tree-item child-item"
           @click="emit('changeFilter', { kind: 'recent' })"
         >
-          <span class="tree-label">{{
-            store.connections.find((c) => c.id === id)?.name ?? id
-          }}</span>
+          <span class="status-dot" :class="{ online: c.online }" />
+          <span class="tree-label">{{ c.name }}</span>
+          <span class="proto-badge">SSH</span>
+          <span v-if="c.favorite" class="fav-star">★</span>
         </div>
       </div>
     </div>
@@ -168,14 +190,15 @@ onMounted(() => store.refresh())
       </div>
       <div v-show="expandedGroups.frequent" class="tree-children">
         <div
-          v-for="id in frequentIds"
-          :key="id"
+          v-for="c in frequentConnections"
+          :key="c.id"
           class="tree-item child-item"
           @click="emit('changeFilter', { kind: 'frequent' })"
         >
-          <span class="tree-label">{{
-            store.connections.find((c) => c.id === id)?.name ?? id
-          }}</span>
+          <span class="status-dot" :class="{ online: c.online }" />
+          <span class="tree-label">{{ c.name }}</span>
+          <span class="proto-badge">SSH</span>
+          <span v-if="c.favorite" class="fav-star">★</span>
         </div>
       </div>
     </div>
@@ -305,6 +328,34 @@ onMounted(() => store.refresh())
   min-height: 29px;
   padding: 5px 9px;
   font-size: 12px;
+}
+.status-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tx-text-3);
+  opacity: 0.55;
+}
+.status-dot.online {
+  background: var(--tx-accent);
+  opacity: 1;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tx-accent) 16%, transparent);
+}
+.proto-badge {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border: 1px solid var(--tx-border);
+  border-radius: 4px;
+  color: var(--tx-text-3);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+}
+.fav-star {
+  flex-shrink: 0;
+  color: var(--tx-warning);
+  font-size: 11px;
 }
 
 .tree-divider {

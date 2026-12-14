@@ -105,3 +105,53 @@ describe('外观模式迁移', () => {
     expect(raw.themeMode).toBe('system')
   })
 })
+
+describe('终端外观设置', () => {
+  it('默认值：13px / 行高 1.2 / 方块光标 / 闪烁', async () => {
+    const s = await store.get()
+    expect(s.terminalFontFamily).toBe('')
+    expect(s.terminalFontSize).toBe(13)
+    expect(s.terminalLineHeight).toBe(1.2)
+    expect(s.terminalCursorStyle).toBe('block')
+    expect(s.terminalCursorBlink).toBe(true)
+  })
+
+  it('旧配置缺少终端字段时补默认值', async () => {
+    const legacyDir = await fs.mkdtemp(join(tmpdir(), 'terminalx-settings-'))
+    await fs.writeFile(join(legacyDir, 'settings.json'), JSON.stringify({ mcpPort: 9999 }), 'utf8')
+    const s = await new SettingsStore(join(legacyDir, 'settings.json')).get()
+    expect(s.terminalFontSize).toBe(13)
+    expect(s.terminalCursorStyle).toBe('block')
+  })
+
+  it('update 对字号 / 行高钳制并回落非法光标样式', async () => {
+    const low = await store.update({ terminalFontSize: 5, terminalLineHeight: 0.5 })
+    expect(low.terminalFontSize).toBe(10)
+    expect(low.terminalLineHeight).toBe(1)
+    const high = await store.update({
+      terminalFontSize: 99,
+      terminalLineHeight: 3,
+      terminalCursorStyle: 'beam' as never,
+      terminalFontFamily: '  JetBrains Mono  '
+    })
+    expect(high.terminalFontSize).toBe(24)
+    expect(high.terminalLineHeight).toBe(2)
+    expect(high.terminalCursorStyle).toBe('block')
+    expect(high.terminalFontFamily).toBe('JetBrains Mono')
+  })
+
+  it('持久化后重新加载保持终端外观', async () => {
+    await store.update({
+      terminalFontSize: 16,
+      terminalLineHeight: 1.5,
+      terminalCursorStyle: 'bar',
+      terminalCursorBlink: false
+    })
+    const reloaded = new SettingsStore(join(dir, 'settings.json'))
+    const s = await reloaded.get()
+    expect(s.terminalFontSize).toBe(16)
+    expect(s.terminalLineHeight).toBe(1.5)
+    expect(s.terminalCursorStyle).toBe('bar')
+    expect(s.terminalCursorBlink).toBe(false)
+  })
+})

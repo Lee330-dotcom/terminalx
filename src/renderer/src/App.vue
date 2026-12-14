@@ -250,6 +250,24 @@ async function createGroup(): Promise<void> {
 const activeConnectionId = computed(() => workspaceStore.activeConnectionId)
 const focusedPane = computed(() => workspaceStore.focusedPane)
 
+/** 连接中心视图下左侧固定给连接树，便于继续挑连接 */
+const connectionsSidebarVisible = computed(
+  () => workspaceStore.tabs.length === 0 || connectionCenterVisible.value
+)
+const sftpReady = computed(
+  () =>
+    workspaceStore.tabs.length > 0 &&
+    Boolean(activeConnectionId.value) &&
+    focusedPane.value?.status === 'connected'
+)
+const sftpWorkspaceVisible = computed(
+  () => sftpReady.value && sftpVisible.value && !connectionCenterVisible.value
+)
+/** 文件工作区关闭后留一个左侧导轨按钮，避免只能从右上角重新打开 */
+const sftpRailVisible = computed(
+  () => sftpReady.value && !sftpVisible.value && !connectionCenterVisible.value
+)
+
 function newTab(): void {
   workspaceStore.createTab(t('ws.newTab'))
   connectionCenterVisible.value = false
@@ -529,15 +547,15 @@ onUnmounted(() => {
       </header>
 
       <div class="app-body">
-        <!-- 未连接时显示连接树侧栏 -->
-        <aside v-if="workspaceStore.tabs.length === 0 && sidebarCollapsed" class="sidebar-rail">
+        <!-- 未连接或连接中心视图：显示连接树侧栏（v-show 保住树展开状态） -->
+        <aside v-show="connectionsSidebarVisible && sidebarCollapsed" class="sidebar-rail">
           <el-tooltip :content="t('app.expandSidebar')" placement="right">
             <el-button text circle @click="sidebarCollapsed = false"
               ><el-icon><FolderOpened /></el-icon
             ></el-button>
           </el-tooltip>
         </aside>
-        <aside v-if="workspaceStore.tabs.length === 0 && !sidebarCollapsed" class="sidebar">
+        <aside v-show="connectionsSidebarVisible && !sidebarCollapsed" class="sidebar">
           <div class="sidebar-header">
             <div>
               <p class="sidebar-eyebrow">CONNECTIONS</p>
@@ -558,40 +576,38 @@ onUnmounted(() => {
           </div>
           <ConnectionTree
             :filter="filter"
+            :auto-expand-recent="workspaceStore.tabs.length > 0 && connectionCenterVisible"
             @change-filter="filter = $event"
             @open-settings="settingsVisible = true"
           />
         </aside>
 
-        <!-- 连接后左侧显示文件工作区 -->
+        <!-- 文件工作区关闭后：左侧导轨提供重新打开入口 -->
+        <aside v-show="sftpRailVisible" class="sidebar-rail sftp-rail">
+          <el-tooltip :content="t('app.openFileWorkspace')" placement="right">
+            <el-button text circle @click="sftpVisible = true"
+              ><el-icon><Folder /></el-icon
+            ></el-button>
+          </el-tooltip>
+        </aside>
+
+        <!-- 连接后左侧显示文件工作区（v-show 保住浏览目录与连接状态） -->
         <div
-          v-if="
-            workspaceStore.tabs.length > 0 &&
-            sftpVisible &&
-            activeConnectionId &&
-            focusedPane?.status === 'connected'
-          "
+          v-show="sftpWorkspaceVisible"
           class="sftp-sidebar"
           :style="{ width: `${sftpWidth}px` }"
         >
-          <div class="sub-tab-bar">
-            <span class="sub-tab active">
-              {{ t('app.fileWorkspace') }}
-              <span class="sub-tab-close" @click.stop="sftpVisible = false">×</span>
-            </span>
-          </div>
-          <SftpPanel :key="activeConnectionId" :connection-id="activeConnectionId" />
+          <template v-if="activeConnectionId">
+            <div class="sub-tab-bar">
+              <span class="sub-tab active">
+                {{ t('app.fileWorkspace') }}
+                <span class="sub-tab-close" @click.stop="sftpVisible = false">×</span>
+              </span>
+            </div>
+            <SftpPanel :key="activeConnectionId" :connection-id="activeConnectionId" />
+          </template>
         </div>
-        <div
-          v-if="
-            workspaceStore.tabs.length > 0 &&
-            sftpVisible &&
-            activeConnectionId &&
-            focusedPane?.status === 'connected'
-          "
-          class="sftp-resizer"
-          @mousedown="startSftpResize"
-        />
+        <div v-show="sftpWorkspaceVisible" class="sftp-resizer" @mousedown="startSftpResize" />
 
         <main class="main-area">
           <section
@@ -727,14 +743,6 @@ onUnmounted(() => {
                     {{ t('metrics.entry') }}
                   </span>
                 </el-tooltip>
-                <span
-                  v-if="!sftpVisible && activeConnectionId"
-                  class="sub-tab sftp-show-btn"
-                  @click="sftpVisible = true"
-                >
-                  <el-icon><Folder /></el-icon>
-                  {{ t('app.files') }}
-                </span>
               </div>
             </div>
             <div class="tab-body">
@@ -753,24 +761,30 @@ onUnmounted(() => {
         </main>
 
         <div v-if="aiStore.visible" class="ai-resizer" @mousedown="startAiResize" />
-        <AiPanel
-          v-if="aiStore.visible"
-          :width="aiWidth"
-          @close="aiStore.hide()"
-          @open-settings="settingsVisible = true"
-        />
+        <Transition name="panel-slide">
+          <AiPanel
+            v-if="aiStore.visible"
+            :width="aiWidth"
+            @close="aiStore.hide()"
+            @open-settings="settingsVisible = true"
+          />
+        </Transition>
 
         <div v-if="tunnelVisible" class="tunnel-resizer" @mousedown="startTunnelResize" />
-        <TunnelPanel v-if="tunnelVisible" :width="tunnelWidth" @close="tunnelVisible = false" />
+        <Transition name="panel-slide">
+          <TunnelPanel v-if="tunnelVisible" :width="tunnelWidth" @close="tunnelVisible = false" />
+        </Transition>
 
         <div v-if="metricsVisible" class="metrics-resizer" @mousedown="startMetricsResize" />
-        <MetricsPanel
-          v-if="metricsVisible"
-          :width="metricsWidth"
-          :connection-id="workspaceStore.activeConnectionId"
-          :connection-name="focusedPane?.title ?? ''"
-          @close="metricsVisible = false"
-        />
+        <Transition name="panel-slide">
+          <MetricsPanel
+            v-if="metricsVisible"
+            :width="metricsWidth"
+            :connection-id="workspaceStore.activeConnectionId"
+            :connection-name="focusedPane?.title ?? ''"
+            @close="metricsVisible = false"
+          />
+        </Transition>
       </div>
 
       <ConnectionFormDialog
@@ -1204,6 +1218,19 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--tx-accent) 55%, transparent);
 }
 
+/* 右侧工具面板进出场：只做位移与淡入淡出，不参与终端布局计算 */
+.panel-slide-enter-active,
+.panel-slide-leave-active {
+  transition:
+    transform 140ms var(--tx-ease-standard),
+    opacity 140ms var(--tx-ease-standard);
+}
+.panel-slide-enter-from,
+.panel-slide-leave-to {
+  transform: translateX(12px);
+  opacity: 0;
+}
+
 .metrics-entry-btn {
   color: var(--tx-text-2);
 }
@@ -1331,7 +1358,6 @@ onUnmounted(() => {
   opacity: 0.35;
   cursor: default;
 }
-.sftp-show-btn,
 .ai-summary-btn {
   color: var(--tx-accent-hover);
 }
@@ -1399,6 +1425,15 @@ onUnmounted(() => {
   line-height: 1;
   padding: 0 2px;
   border-radius: 4px;
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease;
+}
+.tab:hover .tab-close,
+.tab.active .tab-close {
+  opacity: 1;
 }
 .tab-close:hover {
   color: var(--tx-danger);

@@ -33,3 +33,43 @@
   border-radius: 10px;
   border: 1px solid var(--tx-border);
 }
+
+/* Toast 统一为玻璃面板质感 */
+.el-message {
+  background: var(--tx-panel);
+  border: 1px solid var(--tx-border);
+  border-radius: var(--tx-radius-lg);
+  box-shadow: var(--tx-shadow-md);
+}
+.el-message .el-message__content {
+  color: var(--tx-text);
+}
+
+/* 按钮与输入的悬停过渡统一节奏 */
+.el-button {
+  transition:
+    background-color var(--tx-duration-fast) var(--tx-ease-standard),
+    border-color var(--tx-duration-fast) var(--tx-ease-standard),
+    color var(--tx-duration-fast) var(--tx-ease-standard),
+    opacity var(--tx-duration-fast) var(--tx-ease-standard);
+}
+.el-input__wrapper,
+.el-textarea__inner,
+.el-select__wrapper {
+  transition:
+    box-shadow var(--tx-duration-fast) var(--tx-ease-standard),
+    border-color var(--tx-duration-fast) var(--tx-ease-standard),
+    background-color var(--tx-duration-fast) var(--tx-ease-standard);
+}
+
+/* 统一空状态排版 */
+.tx-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tx-space-3);
+  color: var(--tx-text-3);
+  font-size: var(--tx-font-md);
+  text-align: center;
+}

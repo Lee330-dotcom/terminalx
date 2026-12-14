@@ -3,9 +3,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
-import { Snippet } from '@shared/types'
+import { Snippet, TerminalCursorStyle } from '@shared/types'
 import { registerTerminalSearch, terminalSearchResult } from '../utils/terminalSearch'
 import { useSnippetStore } from '../stores/snippets'
+import { useSettingsStore } from '../stores/settings'
 import { executeSnippet } from '../snippets/execute'
 import { t } from '../i18n'
 import { onThemeChange, themeTokensOrDefault } from '../theme'
@@ -16,6 +17,54 @@ const props = defineProps<{ sessionId: string; interactive?: boolean }>()
 const emit = defineEmits<{ explain: [text: string] }>()
 
 const snippetStore = useSnippetStore()
+const settingsStore = useSettingsStore()
+
+const DEFAULT_TERM_FONT_FAMILY = 'Menlo, Monaco, "Courier New", monospace'
+
+interface TerminalAppearance {
+  fontFamily: string
+  fontSize: number
+  lineHeight: number
+  cursorStyle: TerminalCursorStyle
+  cursorBlink: boolean
+}
+
+function appearanceFromSettings(): TerminalAppearance {
+  const s = settingsStore.settings
+  return {
+    fontFamily: s?.terminalFontFamily || DEFAULT_TERM_FONT_FAMILY,
+    fontSize: s?.terminalFontSize ?? 13,
+    lineHeight: s?.terminalLineHeight ?? 1.2,
+    cursorStyle: s?.terminalCursorStyle ?? 'block',
+    cursorBlink: s?.terminalCursorBlink ?? true
+  }
+}
+
+watch(
+  () => {
+    const s = settingsStore.settings
+    return s
+      ? ([
+          s.terminalFontFamily,
+          s.terminalFontSize,
+          s.terminalLineHeight,
+          s.terminalCursorStyle,
+          s.terminalCursorBlink
+        ] as const)
+      : null
+  },
+  () => {
+    if (!term) return
+    const appearance = appearanceFromSettings()
+    term.options.fontFamily = appearance.fontFamily
+    term.options.fontSize = appearance.fontSize
+    term.options.lineHeight = appearance.lineHeight
+    term.options.cursorStyle = appearance.cursorStyle
+    term.options.cursorBlink = appearance.cursorBlink
+    safeFit()
+    updateHintPosition()
+  }
+)
 
 const commandNames = [
   'ls',
@@ -156,10 +205,13 @@ function updateHintPosition(): void {
 }
 
 onMounted(() => {
+  const appearance = appearanceFromSettings()
   term = new Terminal({
-    fontSize: 13,
-    fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-    cursorBlink: true,
+    fontSize: appearance.fontSize,
+    fontFamily: appearance.fontFamily,
+    lineHeight: appearance.lineHeight,
+    cursorStyle: appearance.cursorStyle,
+    cursorBlink: appearance.cursorBlink,
     scrollback: 5000,
     allowProposedApi: true,
     theme: buildXtermTheme(themeTokensOrDefault())

@@ -1,6 +1,12 @@
 import { randomBytes } from 'crypto'
 import { promises as fs } from 'fs'
-import { CommandApprovalMode, LocalShellConfig, Settings, ThemeMode } from '@shared/types'
+import {
+  CommandApprovalMode,
+  LocalShellConfig,
+  Settings,
+  TerminalCursorStyle,
+  ThemeMode
+} from '@shared/types'
 import { isDarkColor } from '@shared/color'
 import { writeJsonAtomic } from './jsonFile'
 
@@ -18,6 +24,12 @@ export const DEFAULT_MCP_CONFIRM_TIMEOUT_MS = 120_000
 export const MCP_CONFIRM_TIMEOUT_RANGE = { min: 5_000, max: 600_000 } as const
 /** 命令确认模式默认值：只读白名单自动执行，写命令弹窗确认 */
 export const DEFAULT_COMMAND_APPROVAL_MODE: CommandApprovalMode = 'auto'
+/** 终端外观默认值（内存约束与 UI 选项共用） */
+export const TERMINAL_FONT_SIZE_RANGE = { min: 10, max: 24 } as const
+export const TERMINAL_LINE_HEIGHT_RANGE = { min: 1.0, max: 2.0 } as const
+export const DEFAULT_TERMINAL_FONT_SIZE = 13
+export const DEFAULT_TERMINAL_LINE_HEIGHT = 1.2
+export const DEFAULT_TERMINAL_CURSOR_STYLE: TerminalCursorStyle = 'block'
 
 /** 旧版设置：followSystemTheme 布尔已由 themeMode 三态取代，aiAutoExecute 由 commandApprovalMode 取代。 */
 type LegacySettings = Partial<Settings> & {
@@ -36,6 +48,36 @@ export function normalizeCommandApprovalMode(value: unknown): CommandApprovalMod
 /** 界面风格只接受已知值，非法值回落到经典风格。 */
 export function normalizeUiSkin(value: unknown): Settings['uiSkin'] {
   return value === 'winc' || value === 'termius' ? value : 'default'
+}
+
+/** 终端字号钳制到 10–24；非法值回落默认。 */
+export function normalizeTerminalFontSize(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_TERMINAL_FONT_SIZE
+  return Math.min(
+    TERMINAL_FONT_SIZE_RANGE.max,
+    Math.max(TERMINAL_FONT_SIZE_RANGE.min, Math.round(value))
+  )
+}
+
+/** 终端行高钳制到 1.0–2.0（保留两位小数）；非法值回落默认。 */
+export function normalizeTerminalLineHeight(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_TERMINAL_LINE_HEIGHT
+  const clamped = Math.min(
+    TERMINAL_LINE_HEIGHT_RANGE.max,
+    Math.max(TERMINAL_LINE_HEIGHT_RANGE.min, value)
+  )
+  return Math.round(clamped * 100) / 100
+}
+
+/** 终端光标样式只接受已知值。 */
+export function normalizeTerminalCursorStyle(value: unknown): TerminalCursorStyle {
+  return value === 'bar' || value === 'underline' ? value : DEFAULT_TERMINAL_CURSOR_STYLE
+}
+
+/** 终端字体族去除首尾空白并限长；非字符串回落空串（内置字体栈）。 */
+export function normalizeTerminalFontFamily(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  return value.trim().slice(0, 200)
 }
 
 /** 把传输上限收敛到允许范围内；非法值回落到默认值。 */
@@ -108,6 +150,11 @@ function defaultSettings(): Settings {
     uiFont: '',
     windowOpacity: 100,
     uiScale: 100,
+    terminalFontFamily: '',
+    terminalFontSize: DEFAULT_TERMINAL_FONT_SIZE,
+    terminalLineHeight: DEFAULT_TERMINAL_LINE_HEIGHT,
+    terminalCursorStyle: DEFAULT_TERMINAL_CURSOR_STYLE,
+    terminalCursorBlink: true,
     autoLaunch: false,
     disableHardwareAcceleration: false,
     blockSystemSleep: false,
@@ -170,6 +217,20 @@ export class SettingsStore {
           parsed.mcpConfirmTimeoutMs ?? defaults.mcpConfirmTimeoutMs
         ),
         commandApprovalMode: normalizeCommandApprovalMode(parsed.commandApprovalMode),
+        terminalFontFamily: normalizeTerminalFontFamily(
+          parsed.terminalFontFamily ?? defaults.terminalFontFamily
+        ),
+        terminalFontSize: normalizeTerminalFontSize(
+          parsed.terminalFontSize ?? defaults.terminalFontSize
+        ),
+        terminalLineHeight: normalizeTerminalLineHeight(
+          parsed.terminalLineHeight ?? defaults.terminalLineHeight
+        ),
+        terminalCursorStyle: normalizeTerminalCursorStyle(parsed.terminalCursorStyle),
+        terminalCursorBlink:
+          typeof parsed.terminalCursorBlink === 'boolean'
+            ? parsed.terminalCursorBlink
+            : defaults.terminalCursorBlink,
         localShell: normalizeLocalShellConfig(parsed.localShell ?? defaults.localShell)
       } as Settings & { followSystemTheme?: boolean; aiAutoExecute?: boolean }
       delete next.followSystemTheme
@@ -202,6 +263,18 @@ export class SettingsStore {
     if (patch.uiSkin !== undefined) {
       next.uiSkin = normalizeUiSkin(patch.uiSkin)
     }
+    if (patch.terminalFontFamily !== undefined) {
+      next.terminalFontFamily = normalizeTerminalFontFamily(patch.terminalFontFamily)
+    }
+    if (patch.terminalFontSize !== undefined) {
+      next.terminalFontSize = normalizeTerminalFontSize(patch.terminalFontSize)
+    }
+    if (patch.terminalLineHeight !== undefined) {
+      next.terminalLineHeight = normalizeTerminalLineHeight(patch.terminalLineHeight)
+    }
+    if (patch.terminalCursorStyle !== undefined) {
+      next.terminalCursorStyle = normalizeTerminalCursorStyle(patch.terminalCursorStyle)
+    }
     if (patch.localShell !== undefined) {
       next.localShell = normalizeLocalShellConfig(patch.localShell)
     }
@@ -232,6 +305,22 @@ export class SettingsStore {
         parsed.mcpConfirmTimeoutMs ?? current.mcpConfirmTimeoutMs
       ),
       commandApprovalMode: normalizeCommandApprovalMode(parsed.commandApprovalMode),
+      terminalFontFamily: normalizeTerminalFontFamily(
+        parsed.terminalFontFamily ?? current.terminalFontFamily
+      ),
+      terminalFontSize: normalizeTerminalFontSize(
+        parsed.terminalFontSize ?? current.terminalFontSize
+      ),
+      terminalLineHeight: normalizeTerminalLineHeight(
+        parsed.terminalLineHeight ?? current.terminalLineHeight
+      ),
+      terminalCursorStyle: normalizeTerminalCursorStyle(
+        parsed.terminalCursorStyle ?? current.terminalCursorStyle
+      ),
+      terminalCursorBlink:
+        typeof parsed.terminalCursorBlink === 'boolean'
+          ? parsed.terminalCursorBlink
+          : current.terminalCursorBlink,
       localShell: normalizeLocalShellConfig(parsed.localShell ?? current.localShell),
       mcpToken:
         typeof parsed.mcpToken === 'string' && parsed.mcpToken.length >= 16

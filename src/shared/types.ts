@@ -9,6 +9,8 @@ export type ThemeMode = 'light' | 'dark' | 'system'
 export type UiSkin = 'default' | 'winc' | 'termius'
 /** 命令确认模式：auto=只读白名单自动、写命令确认；ask=每条命令都确认；full=全部直接执行 */
 export type CommandApprovalMode = 'auto' | 'ask' | 'full'
+/** 终端光标样式 */
+export type TerminalCursorStyle = 'block' | 'bar' | 'underline'
 
 export interface ConnectionMeta {
   id: string
@@ -108,6 +110,16 @@ export interface Settings {
   windowOpacity: number
   /** 界面缩放百分比（80-140） */
   uiScale: number
+  /** 终端字体族，空串表示内置默认等宽字体栈 */
+  terminalFontFamily: string
+  /** 终端字号（10-24） */
+  terminalFontSize: number
+  /** 终端行高倍数（1.0-2.0） */
+  terminalLineHeight: number
+  /** 终端光标样式 */
+  terminalCursorStyle: TerminalCursorStyle
+  /** 终端光标闪烁 */
+  terminalCursorBlink: boolean
   /** 开机自启动 */
   autoLaunch: boolean
   /** 禁用硬件加速（重启后生效） */
