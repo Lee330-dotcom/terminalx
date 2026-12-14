@@ -683,6 +683,10 @@ const zhCN: Record<string, string> = {
   'update.localConfirm': '使用本地安装包 {file} 安装更新？',
 
   // 更新日志条目
+  'changelog.v141.1': '新应用图标：深底提示符 >_ 加青绿下划线，扁平极简',
+  'changelog.v141.2': '刷新按钮旋转动效，加载完成即停；服务器列表改用单色 Tux 图标',
+  'changelog.v141.3': '标题栏精简：移除命令面板按钮与重复刷新图标（⌘K 保留）',
+  'changelog.v141.4': '英文界面遗漏中文全量清扫，切换英文后完整英文化',
   'changelog.v140.1': '命令确认模式：自动 / 询问 / 完全三档，MCP 与 AI 助手共用',
   'changelog.v140.2': '修复隐藏标签页下终端上报假列宽导致的提示符残行',
   'changelog.v140.3': '修复纸墨/深空皮肤下服务器列表无法滚动',
@@ -1497,6 +1501,10 @@ const enUS: Record<string, string> = {
   'update.pickLocal': 'Choose Local Installer',
   'update.localConfirm': 'Install update from local installer {file}?',
 
+  'changelog.v141.1': 'New app icon: flat dark prompt >_ with a teal underline',
+  'changelog.v141.2': 'Refresh button spins while loading; server list uses a monochrome Tux icon',
+  'changelog.v141.3': 'Slimmer title bar: palette button and duplicate refresh icon removed (⌘K kept)',
+  'changelog.v141.4': 'Full sweep of leftover Chinese strings in the English UI',
   'changelog.v140.1':
     'Command confirmation modes (auto / ask / full), shared by MCP and the AI assistant',
   'changelog.v140.2':
