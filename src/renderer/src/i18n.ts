@@ -854,6 +854,11 @@ const zhCN: Record<string, string> = {
   'update.localConfirm': '使用本地安装包 {file} 安装更新？',
 
   // 更新日志条目
+  'changelog.v150.1': '自然语言 SFTP：AI 计划先行，删除/覆盖操作独立确认',
+  'changelog.v150.2': '会话 AI 摘要：录制一键生成 Markdown，可导出归档',
+  'changelog.v150.3': '会话录制回放、rz/sz 文件传输、SFTP 拖拽与断点续传',
+  'changelog.v150.4': '服务器监控面板；MCP 按连接授权、活动面板与审计',
+  'changelog.v150.5': '终端外观设置、连接中心卡片视图与全局微交互',
   'changelog.v141.1': '新应用图标：深底提示符 >_ 加青绿下划线，扁平极简',
   'changelog.v141.2': '刷新按钮旋转动效，加载完成即停；服务器列表改用单色 Tux 图标',
   'changelog.v141.3': '标题栏精简：移除命令面板按钮与重复刷新图标（⌘K 保留）',
@@ -1872,6 +1877,13 @@ const enUS: Record<string, string> = {
   'update.pickLocal': 'Choose Local Installer',
   'update.localConfirm': 'Install update from local installer {file}?',
 
+  'changelog.v150.1':
+    'Natural-language SFTP: AI plans first; deletes and overwrites need separate confirmation',
+  'changelog.v150.2': 'Session AI summary: one-click Markdown from recordings, exportable',
+  'changelog.v150.3': 'Session replay, rz/sz ZMODEM transfer, SFTP drag-and-drop with resume',
+  'changelog.v150.4': 'Server metrics panel; per-connection MCP authorization, activity and audit',
+  'changelog.v150.5':
+    'Terminal appearance settings, connection card view and global micro-interactions',
   'changelog.v141.1': 'New app icon: flat dark prompt >_ with a teal underline',
   'changelog.v141.2': 'Refresh button spins while loading; server list uses a monochrome Tux icon',
   'changelog.v141.3':
