@@ -71,6 +71,21 @@ const filter = ref<ConnectionFilter>({ kind: 'all' })
 const connectionCenterVisible = ref(false)
 const sidebarCollapsed = ref(false)
 const cmdPaletteVisible = ref(false)
+const refreshingConnections = ref(false)
+
+/** 刷新连接列表：图标旋转到至少 450ms，避免秒完成时动效一闪而过 */
+async function refreshConnections(): Promise<void> {
+  if (refreshingConnections.value) return
+  refreshingConnections.value = true
+  const started = Date.now()
+  try {
+    await appStore.refresh()
+  } finally {
+    const rest = 450 - (Date.now() - started)
+    if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest))
+    refreshingConnections.value = false
+  }
+}
 const sftpWidth = ref(320)
 let resizingSftp = false
 const aiWidth = ref(380)
@@ -277,7 +292,7 @@ function summarizeSession(pane: PaneState): void {
   void aiStore.run({
     kind: 'session-summary',
     title: pane.title,
-    scope: '最近 300 行',
+    scope: t('ai.scopeRecentLines', { n: 300 }),
     sessionId: pane.sessionId ?? undefined,
     connectionId: pane.connectionId ?? undefined
   })
@@ -411,7 +426,7 @@ onUnmounted(() => {
               :class="{ active: workspaceStore.tabs.length === 0 || connectionCenterVisible }"
               @click="connectionCenterVisible = true"
             >
-              <el-icon><Connection /></el-icon> 连接
+              <el-icon><Connection /></el-icon> {{ t('app.viewConnections') }}
             </button>
             <button
               class="view-switch"
@@ -419,7 +434,7 @@ onUnmounted(() => {
               :disabled="workspaceStore.tabs.length === 0"
               @click="connectionCenterVisible = false"
             >
-              <el-icon><Monitor /></el-icon> 会话
+              <el-icon><Monitor /></el-icon> {{ t('app.viewSessions') }}
               <span v-if="workspaceStore.tabs.length" class="view-count">{{
                 workspaceStore.tabs.length
               }}</span>
@@ -429,7 +444,7 @@ onUnmounted(() => {
         <div class="title-bar-center">
           <el-input
             v-model="search"
-            placeholder="搜索连接..."
+            :placeholder="t('app.searchConnections')"
             clearable
             size="small"
             :prefix-icon="Search"
@@ -437,28 +452,21 @@ onUnmounted(() => {
           />
         </div>
         <div class="title-bar-right">
-          <el-button text size="small" @click="cmdPaletteVisible = true">
-            <span class="cmd-hint">⌘K</span>
-            命令面板
-          </el-button>
-          <el-button text circle size="small" @click="appStore.refresh()">
-            <el-icon><Refresh /></el-icon>
-          </el-button>
           <el-button text size="small" @click="importVisible = true">
             <el-icon><Upload /></el-icon>
-            导入
+            {{ t('app.import') }}
           </el-button>
           <el-button class="new-connection" type="primary" size="small" @click="openEdit('')">
             <el-icon><Plus /></el-icon>
-            新建连接
+            {{ t('app.newConnection') }}
           </el-button>
-          <el-tooltip content="端口转发 / 隧道" placement="bottom">
+          <el-tooltip :content="t('app.tunnelEntry')" placement="bottom">
             <el-button class="gear-btn" text size="small" @click="toggleTunnelPanel">
               <el-icon :size="15"><Link /></el-icon>
               <span class="tunnel-entry-label">{{ t('tunnel.title') }}</span>
             </el-button>
           </el-tooltip>
-          <el-tooltip content="AI 助手（分析 + 受控执行）" placement="bottom">
+          <el-tooltip :content="t('app.aiEntry')" placement="bottom">
             <el-button class="gear-btn ai-entry-btn" text size="small" @click="toggleAiPanel">
               <el-icon :size="15"><MagicStick /></el-icon>
               <span class="ai-entry-label">AI</span>
@@ -478,7 +486,7 @@ onUnmounted(() => {
       <div class="app-body">
         <!-- 未连接时显示连接树侧栏 -->
         <aside v-if="workspaceStore.tabs.length === 0 && sidebarCollapsed" class="sidebar-rail">
-          <el-tooltip content="展开连接列表" placement="right">
+          <el-tooltip :content="t('app.expandSidebar')" placement="right">
             <el-button text circle @click="sidebarCollapsed = false"
               ><el-icon><FolderOpened /></el-icon
             ></el-button>
@@ -488,15 +496,15 @@ onUnmounted(() => {
           <div class="sidebar-header">
             <div>
               <p class="sidebar-eyebrow">CONNECTIONS</p>
-              <strong>我的连接</strong>
+              <strong>{{ t('app.myConnections') }}</strong>
             </div>
             <div class="sidebar-actions">
-              <el-tooltip content="新建分组" placement="bottom">
+              <el-tooltip :content="t('app.newGroup')" placement="bottom">
                 <el-button text circle size="small" @click="createGroup"
                   ><el-icon><FolderAdd /></el-icon
                 ></el-button>
               </el-tooltip>
-              <el-tooltip content="收起侧栏" placement="bottom">
+              <el-tooltip :content="t('app.collapseSidebar')" placement="bottom">
                 <el-button text circle size="small" @click="sidebarCollapsed = true"
                   ><el-icon><Folder /></el-icon
                 ></el-button>
@@ -523,7 +531,7 @@ onUnmounted(() => {
         >
           <div class="sub-tab-bar">
             <span class="sub-tab active">
-              文件工作区
+              {{ t('app.fileWorkspace') }}
               <span class="sub-tab-close" @click.stop="sftpVisible = false">×</span>
             </span>
           </div>
@@ -549,13 +557,18 @@ onUnmounted(() => {
               <div>
                 <p class="workspace-eyebrow">CONNECTION CENTER</p>
                 <h1>
-                  连接管理 <span>{{ appStore.connections.length }}</span>
+                  {{ t('app.connectionCenter') }} <span>{{ appStore.connections.length }}</span>
                 </h1>
               </div>
               <div class="workspace-toolbar-actions">
-                <span class="shortcut-hint">⌘⇧F 搜索</span>
-                <el-button text size="small" @click="appStore.refresh()"
-                  ><el-icon><Refresh /></el-icon> 刷新</el-button
+                <span class="shortcut-hint">⌘⇧F {{ t('app.search') }}</span>
+                <el-button
+                  text
+                  size="small"
+                  :disabled="refreshingConnections"
+                  @click="refreshConnections"
+                  ><el-icon :class="{ spinning: refreshingConnections }"><Refresh /></el-icon>
+                  {{ t('app.refresh') }}</el-button
                 >
                 <el-button size="small" @click="openLocalTerminal">
                   <el-icon><Monitor /></el-icon> {{ t('local.new') }}
@@ -661,7 +674,7 @@ onUnmounted(() => {
                   @click="sftpVisible = true"
                 >
                   <el-icon><Folder /></el-icon>
-                  文件
+                  {{ t('app.files') }}
                 </span>
               </div>
             </div>
@@ -869,17 +882,6 @@ onUnmounted(() => {
 .new-connection :deep(.el-icon) {
   margin-right: 3px;
 }
-.cmd-hint {
-  padding: 1px 5px;
-  border: 1px solid var(--tx-border-strong);
-  border-radius: 4px;
-  color: var(--tx-text-3);
-  font:
-    10px ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
-}
 .gear-btn {
   color: var(--tx-text-2);
 }
@@ -981,6 +983,14 @@ onUnmounted(() => {
 .shortcut-hint {
   color: var(--tx-text-3);
   font-size: 11px;
+}
+.spinning {
+  animation: tx-spin 0.9s linear infinite;
+}
+@keyframes tx-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .connection-center :deep(.conn-table-wrap) {
   flex: 1;

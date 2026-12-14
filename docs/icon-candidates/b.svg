@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bgB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1420"/>
+      <stop offset="1" stop-color="#0d1024"/>
+    </linearGradient>
+    <linearGradient id="gB1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#34d399"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="gB2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#6366f1"/>
+    </linearGradient>
+    <filter id="blurB" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bgB)"/>
+  <g filter="url(#blurB)" opacity="0.6">
+    <path d="M300 312 L724 712" stroke="url(#gB1)" stroke-width="128" stroke-linecap="round" fill="none"/>
+    <path d="M724 312 L300 712" stroke="url(#gB2)" stroke-width="128" stroke-linecap="round" fill="none"/>
+  </g>
+  <path d="M300 312 L724 712" stroke="url(#gB1)" stroke-width="128" stroke-linecap="round" fill="none"/>
+  <path d="M724 312 L300 712" stroke="url(#gB2)" stroke-width="128" stroke-linecap="round" fill="none"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="3"/>
+</svg>

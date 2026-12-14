@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bgC" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12203a"/>
+      <stop offset="1" stop-color="#0b1220"/>
+    </linearGradient>
+    <linearGradient id="acC" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5eead4"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <radialGradient id="glowC" cx="0.5" cy="0.42" r="0.55">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shC" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="20" stdDeviation="30" flood-color="#050a12" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bgC)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glowC)"/>
+  <g filter="url(#shC)">
+    <rect x="252" y="282" width="520" height="460" rx="96" fill="#0c1522" stroke="#94a3b8" stroke-opacity="0.22" stroke-width="3"/>
+    <path d="M252 378 H772" stroke="#94a3b8" stroke-opacity="0.14" stroke-width="3"/>
+    <circle cx="330" cy="330" r="13" fill="#f87171" opacity="0.9"/>
+    <circle cx="378" cy="330" r="13" fill="#fbbf24" opacity="0.9"/>
+    <circle cx="426" cy="330" r="13" fill="#34d399" opacity="0.9"/>
+    <path d="M376 462 L494 552 L376 642" stroke="url(#acC)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <rect x="548" y="620" width="152" height="44" rx="22" fill="url(#acC)"/>
+  </g>
+  <path d="M252 378 Q252 282 348 282 H676 Q772 282 772 378" stroke="#ffffff" stroke-opacity="0.06" stroke-width="8" fill="none"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="3"/>
+</svg>

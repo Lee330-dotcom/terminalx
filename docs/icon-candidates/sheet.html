@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0a0c11;
+    color: #e5e7eb;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 44px 48px 40px;
+  }
+  h1 { font-size: 30px; font-weight: 700; letter-spacing: 0.5px; }
+  .sub { color: #8b93a7; font-size: 14px; margin-top: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; margin-top: 34px; }
+  .card {
+    background: #11151d;
+    border: 1px solid #1e2530;
+    border-radius: 22px;
+    padding: 22px 22px 20px;
+  }
+  .card.hl { border-color: rgba(45, 212, 191, 0.5); box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.25), 0 12px 40px rgba(34, 211, 238, 0.08); }
+  .icon-wrap { border-radius: 18px; overflow: hidden; background: #0a0c11; }
+  .icon-wrap img { display: block; width: 100%; }
+  .name { display: flex; align-items: center; gap: 10px; margin-top: 18px; font-size: 19px; font-weight: 650; }
+  .badge {
+    font-size: 11px; font-weight: 600; color: #052e2b; background: linear-gradient(135deg, #5eead4, #22d3ee);
+    padding: 3px 9px; border-radius: 999px; letter-spacing: 0.4px;
+  }
+  .desc { color: #98a1b3; font-size: 13px; line-height: 1.6; margin-top: 7px; min-height: 42px; }
+  .sizes { display: flex; gap: 12px; margin-top: 16px; }
+  .chip { flex: 1; border-radius: 12px; padding: 12px 10px; display: flex; align-items: center; justify-content: center; gap: 14px; }
+  .chip.light { background: #f4f6f9; }
+  .chip.dark { background: #060810; border: 1px solid #1a2029; }
+  .chip img { display: block; }
+</style>
+</head>
+<body>
+  <h1>terminalX 图标候选</h1>
+  <div class="sub">1024 × 1024 · 深色底 + 青绿渐变主题 · 每版附 64 / 32 / 16 px 小尺寸实测</div>
+
+  <div class="grid">
+    <div class="card hl">
+      <div class="icon-wrap"><img src="a.svg" /></div>
+      <div class="name">A · 光标 X <span class="badge">推荐</span></div>
+      <div class="desc">渐变方块光标内镂空出 X，像正在输入的品牌光标；辨识度最高，16px 依然清晰。</div>
+      <div class="sizes">
+        <div class="chip light"><img src="a.svg" width="64" height="64" /><img src="a.svg" width="32" height="32" /><img src="a.svg" width="16" height="16" /></div>
+        <div class="chip dark"><img src="a.svg" width="64" height="64" /><img src="a.svg" width="32" height="32" /><img src="a.svg" width="16" height="16" /></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="icon-wrap"><img src="b.svg" /></div>
+      <div class="name">B · 光刃 X</div>
+      <div class="desc">两条青绿渐变斜杠交叉成 X，带柔光；动感强、科技感重，接近常见 AI 工具风格。</div>
+      <div class="sizes">
+        <div class="chip light"><img src="b.svg" width="64" height="64" /><img src="b.svg" width="32" height="32" /><img src="b.svg" width="16" height="16" /></div>
+        <div class="chip dark"><img src="b.svg" width="64" height="64" /><img src="b.svg" width="32" height="32" /><img src="b.svg" width="16" height="16" /></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="icon-wrap"><img src="c.svg" /></div>
+      <div class="name">C · 终端窗</div>
+      <div class="desc">经典终端窗口 + 提示符的精修版：更深邃的底色、更细腻的高光，稳妥但偏传统。</div>
+      <div class="sizes">
+        <div class="chip light"><img src="c.svg" width="64" height="64" /><img src="c.svg" width="32" height="32" /><img src="c.svg" width="16" height="16" /></div>
+        <div class="chip dark"><img src="c.svg" width="64" height="64" /><img src="c.svg" width="32" height="32" /><img src="c.svg" width="16" height="16" /></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="icon-wrap"><img src="d.svg" /></div>
+      <div class="name">D · X_ 字标</div>
+      <div class="desc">粗壮白色 X 加青绿下划线，直译品牌名 terminalX；排版感强，最简洁。</div>
+      <div class="sizes">
+        <div class="chip light"><img src="d.svg" width="64" height="64" /><img src="d.svg" width="32" height="32" /><img src="d.svg" width="16" height="16" /></div>
+        <div class="chip dark"><img src="d.svg" width="64" height="64" /><img src="d.svg" width="32" height="32" /><img src="d.svg" width="16" height="16" /></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

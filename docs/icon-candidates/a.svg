@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bgA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101b2e"/>
+      <stop offset="1" stop-color="#0a1a20"/>
+    </linearGradient>
+    <linearGradient id="acA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5eead4"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.5" cy="0.46" r="0.52">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="xmask">
+      <rect x="292" y="292" width="440" height="440" rx="104" fill="#fff"/>
+      <path d="M420 420 L604 604 M604 420 L420 604" stroke="#000" stroke-width="66" stroke-linecap="round"/>
+    </mask>
+    <filter id="shA" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="34" flood-color="#0a1018" flood-opacity="0.55"/>
+      <feDropShadow dx="0" dy="0" stdDeviation="32" flood-color="#22d3ee" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bgA)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glowA)"/>
+  <g filter="url(#shA)">
+    <rect x="292" y="292" width="440" height="440" rx="104" fill="url(#acA)" mask="url(#xmask)"/>
+  </g>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="3"/>
+</svg>
