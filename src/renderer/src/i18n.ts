@@ -132,6 +132,26 @@ const zhCN: Record<string, string> = {
   'snippet.autoEnterOn': '该快捷命令开启了自动回车，确认后命令会直接执行。',
   'snippet.autoEnterOff': '命令只会写入输入区，确认后仍需按 Enter 执行。',
 
+  // 服务器监控
+  'metrics.entry': '监控',
+  'metrics.entryDesc': '实时查看该主机的 CPU / 内存 / 磁盘 / 网络',
+  'metrics.title': '服务器监控',
+  'metrics.cpu': 'CPU 使用率',
+  'metrics.mem': '内存',
+  'metrics.disk': '磁盘（/）',
+  'metrics.network': '网络',
+  'metrics.rx': '接收',
+  'metrics.tx': '发送',
+  'metrics.statusRunning': '采集中',
+  'metrics.statusStopped': '已停止',
+  'metrics.statusError': '采集失败',
+  'metrics.errorTitle': '无法采集资源数据',
+  'metrics.errorUnknown': '未知错误',
+  'metrics.retry': '重试',
+  'metrics.waiting': '等待首个采样…',
+  'metrics.noSession': '请先将焦点切到一台已连接的 SSH 主机。',
+  'metrics.sampleCount': '最近 {n} 个采样点',
+
   // 端口转发 / 隧道
   'tunnel.title': '隧道',
   'tunnel.new': '新建隧道',
@@ -974,6 +994,26 @@ const enUS: Record<string, string> = {
   'snippet.menuEmpty': 'No snippets yet — add them in Settings → Snippets',
   'snippet.autoEnterOn': 'Auto-enter is on: the command runs right after you confirm.',
   'snippet.autoEnterOff': 'The command only lands in the input line; press Enter to run it.',
+
+  // Server metrics
+  'metrics.entry': 'Monitor',
+  'metrics.entryDesc': 'Live CPU / memory / disk / network for this host',
+  'metrics.title': 'Server Monitor',
+  'metrics.cpu': 'CPU Usage',
+  'metrics.mem': 'Memory',
+  'metrics.disk': 'Disk (/)',
+  'metrics.network': 'Network',
+  'metrics.rx': 'RX',
+  'metrics.tx': 'TX',
+  'metrics.statusRunning': 'Collecting',
+  'metrics.statusStopped': 'Stopped',
+  'metrics.statusError': 'Collection failed',
+  'metrics.errorTitle': 'Unable to collect metrics',
+  'metrics.errorUnknown': 'Unknown error',
+  'metrics.retry': 'Retry',
+  'metrics.waiting': 'Waiting for the first sample…',
+  'metrics.noSession': 'Focus a connected SSH host to start monitoring.',
+  'metrics.sampleCount': 'Last {n} samples',
 
   // Port forwarding / tunnels
   'tunnel.title': 'Tunnels',

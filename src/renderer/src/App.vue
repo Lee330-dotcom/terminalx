@@ -13,6 +13,7 @@ import {
   Link,
   MagicStick,
   Monitor,
+  Odometer,
   Plus,
   Refresh,
   Search,
@@ -27,6 +28,7 @@ import SftpPanel from './components/SftpPanel.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import AiPanel from './components/AiPanel.vue'
 import TunnelPanel from './components/TunnelPanel.vue'
+import MetricsPanel from './components/MetricsPanel.vue'
 import ImportDialog from './components/ImportDialog.vue'
 import HostKeyDialog from './components/HostKeyDialog.vue'
 import McpConfirmDialog from './components/McpConfirmDialog.vue'
@@ -101,6 +103,11 @@ const tunnelWidth = ref(360)
 let resizingTunnel = false
 let tunnelResizeStartX = 0
 let tunnelResizeStartWidth = 0
+const metricsVisible = ref(false)
+const metricsWidth = ref(340)
+let resizingMetrics = false
+let metricsResizeStartX = 0
+let metricsResizeStartWidth = 0
 
 const terminalSearchQuery = ref('')
 const terminalSearchLabel = computed(() => {
@@ -178,6 +185,30 @@ function stopTunnelResize(): void {
   document.body.style.cursor = ''
   window.removeEventListener('mousemove', resizeTunnel)
   window.removeEventListener('mouseup', stopTunnelResize)
+}
+
+function startMetricsResize(event: MouseEvent): void {
+  event.preventDefault()
+  resizingMetrics = true
+  metricsResizeStartX = event.clientX
+  metricsResizeStartWidth = metricsWidth.value
+  document.body.style.cursor = 'col-resize'
+  window.addEventListener('mousemove', resizeMetrics)
+  window.addEventListener('mouseup', stopMetricsResize)
+}
+
+function resizeMetrics(event: MouseEvent): void {
+  if (!resizingMetrics) return
+  const max = Math.max(300, Math.min(520, window.innerWidth - 400))
+  const next = metricsResizeStartWidth + metricsResizeStartX - event.clientX
+  metricsWidth.value = Math.min(max, Math.max(280, next))
+}
+
+function stopMetricsResize(): void {
+  resizingMetrics = false
+  document.body.style.cursor = ''
+  window.removeEventListener('mousemove', resizeMetrics)
+  window.removeEventListener('mouseup', stopMetricsResize)
 }
 
 function openEdit(id: string): void {
@@ -682,6 +713,20 @@ onUnmounted(() => {
                     ✦ {{ t('ws.aiSummary') }}
                   </span>
                 </el-tooltip>
+                <el-tooltip
+                  v-if="focusedPane?.status === 'connected' && focusedPane?.sessionType !== 'local'"
+                  placement="bottom"
+                  :content="t('metrics.entryDesc')"
+                >
+                  <span
+                    class="sub-tab metrics-entry-btn"
+                    :class="{ active: metricsVisible }"
+                    @click="metricsVisible = !metricsVisible"
+                  >
+                    <el-icon><Odometer /></el-icon>
+                    {{ t('metrics.entry') }}
+                  </span>
+                </el-tooltip>
                 <span
                   v-if="!sftpVisible && activeConnectionId"
                   class="sub-tab sftp-show-btn"
@@ -717,6 +762,15 @@ onUnmounted(() => {
 
         <div v-if="tunnelVisible" class="tunnel-resizer" @mousedown="startTunnelResize" />
         <TunnelPanel v-if="tunnelVisible" :width="tunnelWidth" @close="tunnelVisible = false" />
+
+        <div v-if="metricsVisible" class="metrics-resizer" @mousedown="startMetricsResize" />
+        <MetricsPanel
+          v-if="metricsVisible"
+          :width="metricsWidth"
+          :connection-id="workspaceStore.activeConnectionId"
+          :connection-name="focusedPane?.title ?? ''"
+          @close="metricsVisible = false"
+        />
       </div>
 
       <ConnectionFormDialog
@@ -1134,6 +1188,24 @@ onUnmounted(() => {
 .tunnel-resizer:hover,
 .tunnel-resizer:active {
   background: color-mix(in srgb, var(--tx-accent) 55%, transparent);
+}
+
+.metrics-resizer {
+  width: 6px;
+  flex: 0 0 6px;
+  cursor: col-resize;
+  background: transparent;
+  z-index: 4;
+  transition: background 0.15s ease;
+}
+
+.metrics-resizer:hover,
+.metrics-resizer:active {
+  background: color-mix(in srgb, var(--tx-accent) 55%, transparent);
+}
+
+.metrics-entry-btn {
+  color: var(--tx-text-2);
 }
 .tunnel-entry-label {
   color: var(--tx-text-2);

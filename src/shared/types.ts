@@ -463,6 +463,28 @@ export interface McpActiveExecution {
   outputTail: string
 }
 
+/** 一次服务器资源采样（A5 监控面板）。 */
+export interface MetricsSample {
+  connectionId: string
+  timestamp: number
+  /** 0-100 */
+  cpuPercent: number
+  memUsedBytes: number
+  memTotalBytes: number
+  diskUsedBytes: number
+  diskTotalBytes: number
+  /** bytes/s */
+  netRxBps: number
+  netTxBps: number
+}
+
+export type MetricsStatus = 'running' | 'stopped' | 'error'
+
+/** 监控采集事件（广播到所有窗口）。 */
+export type MetricsEvent =
+  | { type: 'sample'; sample: MetricsSample }
+  | { type: 'state'; connectionId: string; status: MetricsStatus; error?: string }
+
 export interface ExecCommandResult {
   stdout: string
   stderr: string
@@ -767,6 +789,8 @@ export const IpcChannels = {
   tunnelDelete: 'tunnel:delete',
   tunnelStart: 'tunnel:start',
   tunnelStop: 'tunnel:stop',
+  metricsStart: 'metrics:start',
+  metricsStop: 'metrics:stop',
   // 主进程 -> 渲染进程事件
   evAiChunk: 'ev:ai:chunk',
   evAiDone: 'ev:ai:done',
@@ -781,6 +805,7 @@ export const IpcChannels = {
   evMcpActivity: 'ev:mcp:activity',
   evSftpSearch: 'ev:sftp:search',
   evTunnelState: 'ev:tunnel:state',
+  evMetrics: 'ev:metrics',
   evUpdateProgress: 'ev:update:progress'
 } as const
 
@@ -1028,4 +1053,10 @@ export interface RendererApi {
   stopTunnel(id: string): Promise<TunnelState>
   /** 订阅隧道状态变化 */
   onTunnelState(cb: (state: TunnelState) => void): () => void
+  /** 开始采集某连接的资源指标（默认 5s，钳制 2s–60s） */
+  metricsStart(connectionId: string, intervalMs?: number): Promise<void>
+  /** 停止采集某连接的资源指标 */
+  metricsStop(connectionId: string): Promise<void>
+  /** 订阅资源采集事件（采样 / 状态） */
+  onMetrics(cb: (ev: MetricsEvent) => void): () => void
 }

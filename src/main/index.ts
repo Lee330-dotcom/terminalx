@@ -147,6 +147,8 @@ app.on('before-quit', () => {
   ctx.localShells.disposeAll()
   // 停止全部隧道监听并释放连接池引用
   void ctx.tunnels.dispose()
+  // 停止资源采集轮询
+  ctx.metrics.stopAll()
 })
 
 // Quit when all windows are closed, except on macOS. There, it's common

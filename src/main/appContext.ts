@@ -24,6 +24,7 @@ import { CommandApprovalGate } from './ssh/commandApprovalGate'
 import { buildConnectConfig, SshConnectOptions } from './ssh/config'
 import { LocalShellService } from './local/localShellService'
 import { TunnelService } from './ssh/tunnelService'
+import { MetricsService } from './ssh/metricsService'
 import { TunnelStore } from './store/tunnelStore'
 import { UpdateService } from './update/updateService'
 
@@ -50,6 +51,8 @@ export class AppContext {
   readonly localShells: LocalShellService
   /** 端口转发隧道服务 */
   readonly tunnels: TunnelService
+  /** 服务器资源监控采集（A5） */
+  readonly metrics: MetricsService
   /** 软件更新（GitHub Releases） */
   readonly updates: UpdateService
 
@@ -220,6 +223,15 @@ export class AppContext {
         win.webContents.send(IpcChannels.evMcpActivity, ev)
       }
     })
+
+    this.metrics = new MetricsService(
+      (connectionId, command, timeoutMs) => this.ssh.exec(connectionId, command, timeoutMs),
+      (ev) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          win.webContents.send(IpcChannels.evMetrics, ev)
+        }
+      }
+    )
 
     this.updates = new UpdateService((ev) => {
       for (const win of BrowserWindow.getAllWindows()) {

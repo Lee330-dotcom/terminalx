@@ -266,6 +266,12 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IpcChannels.mcpAuditList, () => ctx.mcpAudit.list())
   ipcMain.handle(IpcChannels.mcpAuditClear, () => ctx.mcpAudit.clear())
   ipcMain.handle(IpcChannels.mcpActivityList, () => ctx.mcp.listActivity())
+  ipcMain.handle(IpcChannels.metricsStart, (_e, connectionId: string, intervalMs?: number) => {
+    ctx.metrics.start(connectionId, intervalMs)
+  })
+  ipcMain.handle(IpcChannels.metricsStop, (_e, connectionId: string) => {
+    ctx.metrics.stop(connectionId)
+  })
 
   // ---- 快捷命令 ----
   ipcMain.handle(IpcChannels.snippetList, () => ctx.snippets.list())

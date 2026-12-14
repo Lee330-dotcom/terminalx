@@ -9,6 +9,7 @@ import {
   IpcChannels,
   McpActivityEvent,
   McpCommandConfirm,
+  MetricsEvent,
   RendererApi,
   SessionDataEvent,
   SessionStatusEvent,
@@ -192,6 +193,16 @@ const api: RendererApi = {
     const listener: (e: IpcRendererEvent, ev: TunnelState) => void = (_e, ev) => cb(ev)
     ipcRenderer.on(IpcChannels.evTunnelState, listener)
     return () => ipcRenderer.removeListener(IpcChannels.evTunnelState, listener)
+  },
+
+  // ---- 服务器监控 ----
+  metricsStart: (connectionId, intervalMs) =>
+    ipcRenderer.invoke(IpcChannels.metricsStart, connectionId, intervalMs),
+  metricsStop: (connectionId) => ipcRenderer.invoke(IpcChannels.metricsStop, connectionId),
+  onMetrics: (cb): (() => void) => {
+    const listener: (e: IpcRendererEvent, ev: MetricsEvent) => void = (_e, ev) => cb(ev)
+    ipcRenderer.on(IpcChannels.evMetrics, listener)
+    return () => ipcRenderer.removeListener(IpcChannels.evMetrics, listener)
   }
 }
 
