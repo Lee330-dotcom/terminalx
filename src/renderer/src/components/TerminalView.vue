@@ -117,9 +117,14 @@ function explainSelection(): void {
 }
 
 function safeFit(): void {
+  if (!term || !container.value) return
+  // 隐藏标签页/连接中心时容器没有布局尺寸：此时 FitAddon 会把父容器的
+  // 百分比宽度（如 "100%"）按 100px 解析，推导出 10x6 之类的假列宽。
+  // 假尺寸一旦上报给远端，shell 会按错误宽度重绘提示符，切回后留下残行。
+  if (container.value.clientWidth === 0 || container.value.clientHeight === 0) return
   try {
     fit?.fit()
-    if (term) window.api.resizeSession(props.sessionId, term.cols, term.rows)
+    window.api.resizeSession(props.sessionId, term.cols, term.rows)
   } catch {
     /* 容器不可见时 fit 会抛错，忽略 */
   }

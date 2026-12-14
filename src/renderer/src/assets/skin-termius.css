@@ -118,10 +118,6 @@ html[data-skin='termius'] .conn-table {
   box-shadow: none;
 }
 
-html[data-skin='termius'] .conn-table {
-  overflow: hidden;
-}
-
 html[data-skin='termius'] .conn-table .row {
   border-bottom: 1px solid color-mix(in srgb, var(--tx-border) 65%, transparent);
 }

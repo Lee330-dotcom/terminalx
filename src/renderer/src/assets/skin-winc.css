@@ -131,7 +131,6 @@ html[data-skin='winc'] .conn-table {
   background: var(--tx-card);
   border: 1px solid var(--tx-border);
   border-radius: var(--tx-radius-lg);
-  overflow: hidden;
 }
 
 html[data-skin='winc'] .conn-table .row.head {
