@@ -5,8 +5,8 @@ import { CredentialVault } from '../store/credentialVault'
 import { SettingsStore } from '../store/settingsStore'
 import { SessionManager } from '../ssh/sessionManager'
 import { truncateExecOutput } from '../mcp/mcpService'
-import { AI_KEY_ID } from './aiService'
 import { evaluateCommand } from './commandPolicy'
+import { resolveModelConfig, ResolvedModelConfig } from './modelConfig'
 import { agentSystemPrompt } from './prompts'
 
 export const MAX_TOOL_STEPS = 8
@@ -44,12 +44,6 @@ export interface AgentServiceDeps {
 
 export interface AgentEventSink {
   emit(ev: AiChatEvent): void
-}
-
-interface ResolvedConfig {
-  baseUrl: string
-  model: string
-  apiKey: string
 }
 
 type AbortKind = 'cancel' | 'replaced' | 'timeout' | 'disconnect'
@@ -232,7 +226,7 @@ export class AgentService {
   async start(request: AiChatStartRequest): Promise<void> {
     const text = request.text.trim()
     if (!text) throw new Error('请输入要处理的问题或指令')
-    const config = await this.resolveConfig()
+    const config = await resolveModelConfig(this.deps)
     const session = this.deps.sessions.list().find((s) => s.id === request.sessionId)
     if (!session || session.status !== 'connected') {
       throw new Error('会话不可用，请先连接后再使用助手')
@@ -327,7 +321,7 @@ export class AgentService {
 
   private async runLoop(
     run: RunState,
-    config: ResolvedConfig,
+    config: ResolvedModelConfig,
     history: AgentMessage[]
   ): Promise<void> {
     try {
@@ -592,7 +586,7 @@ export class AgentService {
 
   private async requestModel(
     run: RunState,
-    config: ResolvedConfig,
+    config: ResolvedModelConfig,
     messages: AgentMessage[],
     toolsEnabled: boolean
   ): Promise<AgentTurn> {
@@ -688,21 +682,5 @@ export class AgentService {
     let start = history.length - MAX_HISTORY_MESSAGES
     while (start < history.length && history[start].role !== 'user') start++
     if (start < history.length) history.splice(1, start - 1)
-  }
-
-  private async resolveConfig(): Promise<ResolvedConfig> {
-    const settings = await this.deps.settings.get()
-    const secret = await this.deps.vault.get(AI_KEY_ID)
-    const apiKey = secret?.apiKey ?? ''
-    const baseUrl = settings.aiBaseUrl.trim()
-    const model = settings.aiModel.trim()
-    const missing: string[] = []
-    if (!baseUrl) missing.push('服务地址')
-    if (!model) missing.push('模型名')
-    if (!apiKey) missing.push('API Key（输入后需点击保存）')
-    if (missing.length > 0) {
-      throw new Error(`AI 配置不完整，缺少：${missing.join('、')}`)
-    }
-    return { baseUrl, model, apiKey }
   }
 }

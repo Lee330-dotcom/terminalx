@@ -10,6 +10,7 @@ import {
   ImportPreviewRequest,
   ProbeTarget,
   Settings,
+  SftpAiStartRequest,
   SnippetInput,
   TunnelInput
 } from '@shared/types'
@@ -230,6 +231,18 @@ export function registerIpcHandlers(ctx: AppContext): void {
     ctx.sftp.startSearch(connectionId, root, keyword)
   )
   ipcMain.handle(IpcChannels.sftpSearchCancel, (_e, searchId) => ctx.sftp.cancelSearch(searchId))
+
+  // ---- SFTP 自然语言助理（B3）----
+  ipcMain.handle(IpcChannels.sftpAiStart, (_e, request: SftpAiStartRequest) =>
+    ctx.sftpAi.start(request)
+  )
+  ipcMain.on(
+    IpcChannels.sftpAiApprove,
+    (_e, requestId: string, callId: string, approved: boolean) => {
+      ctx.sftpAi.approve(requestId, callId, approved === true)
+    }
+  )
+  ipcMain.on(IpcChannels.sftpAiCancel, (_e, requestId: string) => ctx.sftpAi.cancel(requestId))
 
   // ---- 传输队列 / 内置编辑器 / 目录大小 / 本地浏览 ----
   ipcMain.handle(IpcChannels.sftpQueueList, () => ctx.sftp.queueList())

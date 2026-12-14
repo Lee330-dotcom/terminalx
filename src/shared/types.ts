@@ -631,6 +631,52 @@ export interface SftpDirSizeResult {
   truncated: boolean
 }
 
+// ---- SFTP 自然语言助理（B3） ----
+
+/** 助理可用的工具名 */
+export type SftpAiToolName = 'sftp_list' | 'sftp_upload' | 'sftp_download' | 'exec_command'
+
+/** 计划阶段模型产出的一个步骤（尚未执行） */
+export interface SftpAiPlanStep {
+  tool: SftpAiToolName
+  args: Record<string, string>
+  purpose: string
+}
+
+export type SftpAiStepStatus = 'pending' | 'running' | 'ok' | 'failed' | 'rejected'
+
+/** 执行阶段单个步骤的实时状态 */
+export interface SftpAiStepInfo {
+  callId: string
+  tool: string
+  /** 给用户看的一行操作描述 */
+  label: string
+  purpose: string
+  status: SftpAiStepStatus
+  requiresApproval?: boolean
+  reason?: string
+  risk?: CommandRiskLevel
+  /** 执行结果摘要（列表条数、传输字节、退出码） */
+  detail?: string
+  /** 截断后的 stdout/stderr（仅失败或有限长度时携带） */
+  output?: string
+}
+
+export interface SftpAiStartRequest {
+  /** 渲染进程生成，用于关联事件 */
+  requestId: string
+  connectionId: string
+  /** 面板当前目录，作为任务上下文 */
+  cwd: string
+  text: string
+}
+
+export type SftpAiEvent =
+  | { type: 'delta'; requestId: string; delta: string }
+  | { type: 'plan'; requestId: string; summary: string; steps: SftpAiPlanStep[] }
+  | ({ type: 'step'; requestId: string } & SftpAiStepInfo)
+  | { type: 'done'; requestId: string; error?: string; cancelled?: boolean }
+
 // ---- 导入 ----
 
 export type ImportKind = 'bastion' | 'template'
@@ -895,6 +941,9 @@ export const IpcChannels = {
   tunnelStop: 'tunnel:stop',
   metricsStart: 'metrics:start',
   metricsStop: 'metrics:stop',
+  sftpAiStart: 'sftp-ai:start',
+  sftpAiApprove: 'sftp-ai:approve',
+  sftpAiCancel: 'sftp-ai:cancel',
   recordingList: 'recording:list',
   recordingRead: 'recording:read',
   recordingDelete: 'recording:delete',
@@ -915,6 +964,7 @@ export const IpcChannels = {
   evSftpSearch: 'ev:sftp:search',
   evTunnelState: 'ev:tunnel:state',
   evMetrics: 'ev:metrics',
+  evSftpAi: 'ev:sftp-ai',
   evUpdateProgress: 'ev:update:progress',
   evRecordingState: 'ev:recording:state'
 } as const
@@ -1236,4 +1286,12 @@ export interface RendererApi {
   metricsStop(connectionId: string): Promise<void>
   /** 订阅资源采集事件（采样 / 状态） */
   onMetrics(cb: (ev: MetricsEvent) => void): () => void
+  /** 发起 SFTP 自然语言任务：先生成计划，确认后才执行 */
+  sftpAiStart(request: SftpAiStartRequest): Promise<void>
+  /** 应答计划或步骤的批准请求（callId='plan' 时为计划确认） */
+  sftpAiApprove(requestId: string, callId: string, approved: boolean): void
+  /** 取消在途任务 */
+  sftpAiCancel(requestId: string): void
+  /** 订阅 SFTP 助理事件（delta / plan / step / done） */
+  onSftpAiEvent(cb: (ev: SftpAiEvent) => void): () => void
 }

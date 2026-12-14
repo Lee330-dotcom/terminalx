@@ -7,6 +7,7 @@ import { copyToClipboard } from '../utils/clipboard'
 import { isOurDrag, readDragPayload, setDragPayload } from '../utils/sftpDrag'
 import { t } from '../i18n'
 import LocalFilePane from './LocalFilePane.vue'
+import SftpAiBar from './SftpAiBar.vue'
 import SftpEditorDialog from './SftpEditorDialog.vue'
 
 const props = defineProps<{ connectionId: string }>()
@@ -71,6 +72,12 @@ const editorPath = ref('')
 
 /** 文件名搜索 */
 const searchKeyword = ref('')
+/** AI 助理条是否展开 */
+const aiOpen = ref(false)
+
+function toggleAiBar(): void {
+  aiOpen.value = !aiOpen.value
+}
 const searchScope = ref<'current' | 'root'>('current')
 const searchResults = ref<SftpEntry[]>([])
 const searching = ref(false)
@@ -886,7 +893,27 @@ watch(
           <path d="M8 4.5V8l2.5 1.5" />
         </svg>
       </button>
+      <div class="toolbar-sep" />
+      <button
+        class="tool-btn ai-entry-btn"
+        :class="{ active: aiOpen }"
+        :title="t('sftpAi.entry')"
+        @click.stop="toggleAiBar"
+      >
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 1.5l1.5 4.9L14.5 8l-5 1.6L8 14.5 6.5 9.6 1.5 8l5-1.6z" />
+        </svg>
+        <span class="ai-entry-text">{{ t('sftpAi.entry') }}</span>
+      </button>
     </div>
+
+    <!-- AI 助理（自然语言文件任务） -->
+    <SftpAiBar
+      v-if="aiOpen"
+      :connection-id="connectionId"
+      :cwd="currentPath"
+      @close="aiOpen = false"
+    />
 
     <!-- Breadcrumb -->
     <div class="sftp-breadcrumb">
@@ -1674,6 +1701,15 @@ watch(
   height: 18px;
   background: var(--tx-border);
   margin: 0 4px;
+}
+.ai-entry-btn {
+  width: auto;
+  gap: 4px;
+  padding: 0 8px;
+}
+.ai-entry-text {
+  font-size: 12px;
+  line-height: 1;
 }
 
 /* Breadcrumb */

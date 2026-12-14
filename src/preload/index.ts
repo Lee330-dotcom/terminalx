@@ -14,6 +14,7 @@ import {
   RendererApi,
   SessionDataEvent,
   SessionStatusEvent,
+  SftpAiEvent,
   SftpSearchEvent,
   TransferProgressEvent,
   TransferDoneEvent,
@@ -149,6 +150,15 @@ const api: RendererApi = {
   sftpSearch: (connectionId, root, keyword) =>
     ipcRenderer.invoke(IpcChannels.sftpSearch, connectionId, root, keyword),
   sftpSearchCancel: (searchId) => ipcRenderer.invoke(IpcChannels.sftpSearchCancel, searchId),
+  sftpAiStart: (request) => ipcRenderer.invoke(IpcChannels.sftpAiStart, request),
+  sftpAiApprove: (requestId, callId, approved) =>
+    ipcRenderer.send(IpcChannels.sftpAiApprove, requestId, callId, approved),
+  sftpAiCancel: (requestId) => ipcRenderer.send(IpcChannels.sftpAiCancel, requestId),
+  onSftpAiEvent: (cb): (() => void) => {
+    const listener: (e: IpcRendererEvent, ev: SftpAiEvent) => void = (_e, ev) => cb(ev)
+    ipcRenderer.on(IpcChannels.evSftpAi, listener)
+    return () => ipcRenderer.removeListener(IpcChannels.evSftpAi, listener)
+  },
   listTransferRecords: () => ipcRenderer.invoke(IpcChannels.transferRecordsList),
   removeTransferRecord: (id) => ipcRenderer.invoke(IpcChannels.transferRecordsRemove, id),
   clearTransferRecords: () => ipcRenderer.invoke(IpcChannels.transferRecordsClear),

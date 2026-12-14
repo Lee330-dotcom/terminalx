@@ -1,6 +1,6 @@
 import { join, basename } from 'path'
 import { posix } from 'path'
-import { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { HostVerifier } from 'ssh2'
 import { IpcChannels } from '@shared/types'
 import { SettingsStore } from './store/settingsStore'
@@ -17,6 +17,7 @@ import { SessionManager, SessionEventSink } from './ssh/sessionManager'
 import { JumpChainDeps, connectThroughChain, resolveJumpChain } from './ssh/jumpChain'
 import { AiService } from './ai/aiService'
 import { AgentService } from './ai/agentService'
+import { SftpAgentService } from './ai/sftpAgentService'
 import { SftpService, SearchEventSink, TransferEventSink } from './ssh/sftpService'
 import { McpService } from './mcp/mcpService'
 import { HostKeyGate } from './ssh/hostKeyGate'
@@ -45,6 +46,8 @@ export class AppContext {
   readonly sftp: SftpService
   readonly ai: AiService
   readonly agent: AgentService
+  /** SFTP 面板自然语言助理（B3）：计划先行 + 工具循环 */
+  readonly sftpAi: SftpAgentService
   readonly mcp: McpService
   readonly hostKeyGate: HostKeyGate
   /** MCP 写命令执行前的人工确认闸门（外部客户端请求时全局弹窗） */
@@ -260,6 +263,24 @@ export class AppContext {
         emit: (ev) => {
           for (const win of BrowserWindow.getAllWindows()) {
             win.webContents.send(IpcChannels.evAiChat, ev)
+          }
+        }
+      }
+    )
+
+    this.sftpAi = new SftpAgentService(
+      {
+        settings: this.settings,
+        vault: this.vault,
+        connections: this.connections,
+        sftp: this.sftp,
+        exec: (connectionId, command, timeoutMs) => this.ssh.exec(connectionId, command, timeoutMs),
+        localDownloadDir: () => app.getPath('downloads')
+      },
+      {
+        emit: (ev) => {
+          for (const win of BrowserWindow.getAllWindows()) {
+            win.webContents.send(IpcChannels.evSftpAi, ev)
           }
         }
       }

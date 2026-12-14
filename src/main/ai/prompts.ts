@@ -149,7 +149,6 @@ export interface CommandSuggestionInput {
   lines: string[]
   connectionName?: string
 }
-
 export function commandSuggestionMessages(input: CommandSuggestionInput): ChatMessage[] {
   return [
     { role: 'system', content: COMMAND_SYSTEM_PROMPT },
@@ -166,4 +165,66 @@ export function commandSuggestionMessages(input: CommandSuggestionInput): ChatMe
       ].join('\n')
     }
   ]
+}
+
+export interface SftpAiPromptInput {
+  connectionName?: string
+  host?: string
+  username?: string
+  cwd: string
+  /** 本地下载默认目录（绝对路径），模型据此生成 local_path */
+  downloadsDir: string
+  maxSteps: number
+}
+
+function sftpAiMeta(input: SftpAiPromptInput): string {
+  return [
+    input.connectionName ? `连接：${input.connectionName}` : '',
+    [input.host, input.username].filter(Boolean).length > 0
+      ? `目标：${[input.host, input.username].filter(Boolean).join(' / ')}`
+      : '',
+    `当前目录：${input.cwd}`,
+    `本地下载目录：${input.downloadsDir}`
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** 计划阶段：模型不持有工具，只输出 JSON 执行计划。 */
+export function sftpAiPlanPrompt(input: SftpAiPromptInput): string {
+  return [
+    '你是 terminalX 内置的 SFTP 文件助理，负责把用户的文件类需求拆成可核对的执行计划。',
+    sftpAiMeta(input),
+    '规则：',
+    '1. 你现在不能执行任何操作，也不要声称已经执行。',
+    `2. 计划步骤数 2~${input.maxSteps} 个；简单任务也可以只给一个步骤。`,
+    '3. 可用工具（写在步骤的 tool 字段里）：',
+    '- sftp_list：列出远程目录，参数 path（远程绝对路径）',
+    '- sftp_upload：上传本地文件到远程，参数 local_path（本地绝对路径）、remote_path（远程绝对路径）',
+    '- sftp_download：下载远程文件到本地，参数 remote_path、local_path（均为绝对路径）',
+    '- exec_command：在连接的独立 exec 通道执行一条单行命令，参数 command、purpose',
+    '4. 所有远程路径必须是绝对路径（以 / 开头）；本地路径也必须是绝对路径，默认下载到「本地下载目录」，文件名保留原名。',
+    '5. 不要猜测不确定的路径，先用 sftp_list 确认。',
+    '5. 删除类操作用 exec_command，命令要保持最小影响范围。',
+    '6. 不要包含密码、密钥、令牌等敏感值。',
+    '7. 只输出一个 ```json 围栏块，不要输出其他内容，格式：',
+    '```json',
+    '{"summary":"一句话目标","steps":[{"tool":"sftp_list","args":{"path":"/tmp"},"purpose":"确认文件是否存在"}]}',
+    '```'
+  ].join('\n')
+}
+
+/** 执行阶段：模型持有工具，可依据工具结果微调。 */
+export function sftpAiExecPrompt(input: SftpAiPromptInput): string {
+  return [
+    '你是 terminalX 内置的 SFTP 文件助理，正在执行用户已确认的计划。',
+    sftpAiMeta(input),
+    '规则：',
+    '1. 按计划逐步调用工具，把每一步的 purpose 写清楚；可以根据工具结果微调后续步骤（如路径不存在时先 list 再重试）。',
+    `2. 本次任务最多执行 ${input.maxSteps} 次工具；接近上限时停止调用工具并直接给出总结。`,
+    '3. 远程路径必须是绝对路径；本地路径也必须是绝对路径，默认下载到「本地下载目录」；exec_command 只提交单行非交互命令，不要执行删除以外的高危操作，删除命令会请用户再次确认。',
+    '4. 不要编造工具结果；每一步都应以真实返回为准。',
+    '5. 所有步骤结束后，用中文给出简短总结：完成了什么、结果如何、还有什么需要用户处理。',
+    '6. 不要包含密码、密钥、令牌等敏感值。'
+  ].join('\n')
 }
