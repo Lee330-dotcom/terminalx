@@ -48,9 +48,8 @@ export function registerIpcHandlers(ctx: AppContext): void {
   )
 
   // ---- 本机密钥 ----
-  ipcMain.handle(
-    IpcChannels.keyGenerate,
-    (_e, opts?: { hostHint?: string; bits?: number }) => generateKeyPair(opts)
+  ipcMain.handle(IpcChannels.keyGenerate, (_e, opts?: { hostHint?: string; bits?: number }) =>
+    generateKeyPair(opts)
   )
   ipcMain.handle(IpcChannels.keyScanSshDir, () => scanSshKeys())
   ipcMain.handle(IpcChannels.connTest, async (_e, input: ConnectionInput, existingId?: string) => {
@@ -158,11 +157,7 @@ export function registerIpcHandlers(ctx: AppContext): void {
     const settings = await ctx.settings.get()
     const candidates = detectShells()
     const shell = resolveDefaultShell(settings.localShell.shell, candidates)
-    return ctx.localShells.open(
-      { ...settings.localShell, shell },
-      size,
-      (config) => config.shell
-    )
+    return ctx.localShells.open({ ...settings.localShell, shell }, size, (config) => config.shell)
   })
   ipcMain.handle(IpcChannels.localListShells, () => detectShells())
 
@@ -232,9 +227,7 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IpcChannels.sftpSearch, (_e, connectionId, root, keyword) =>
     ctx.sftp.startSearch(connectionId, root, keyword)
   )
-  ipcMain.handle(IpcChannels.sftpSearchCancel, (_e, searchId) =>
-    ctx.sftp.cancelSearch(searchId)
-  )
+  ipcMain.handle(IpcChannels.sftpSearchCancel, (_e, searchId) => ctx.sftp.cancelSearch(searchId))
 
   // ---- 主机指纹 ----
   ipcMain.handle(IpcChannels.hostKeyList, () => ctx.hostKeys.list())
@@ -267,12 +260,16 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.on(IpcChannels.mcpConfirmRespond, (_e, requestId: string, approved: boolean) => {
     ctx.commandApprovalGate.respond(requestId, approved === true)
   })
+  ipcMain.handle(IpcChannels.connSetMcpAccess, (_e, id: string, enabled: boolean) =>
+    ctx.connections.setMcpAccess(id, enabled === true)
+  )
+  ipcMain.handle(IpcChannels.mcpAuditList, () => ctx.mcpAudit.list())
+  ipcMain.handle(IpcChannels.mcpAuditClear, () => ctx.mcpAudit.clear())
+  ipcMain.handle(IpcChannels.mcpActivityList, () => ctx.mcp.listActivity())
 
   // ---- 快捷命令 ----
   ipcMain.handle(IpcChannels.snippetList, () => ctx.snippets.list())
-  ipcMain.handle(IpcChannels.snippetUpsert, (_e, input: SnippetInput) =>
-    ctx.snippets.upsert(input)
-  )
+  ipcMain.handle(IpcChannels.snippetUpsert, (_e, input: SnippetInput) => ctx.snippets.upsert(input))
   ipcMain.handle(IpcChannels.snippetDelete, (_e, id: string) => ctx.snippets.remove(id))
   ipcMain.handle(IpcChannels.snippetGroupCreate, (_e, name: string) =>
     ctx.snippets.createGroup(name)
@@ -280,15 +277,11 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IpcChannels.snippetGroupRename, (_e, id: string, name: string) =>
     ctx.snippets.renameGroup(id, name)
   )
-  ipcMain.handle(IpcChannels.snippetGroupDelete, (_e, id: string) =>
-    ctx.snippets.removeGroup(id)
-  )
+  ipcMain.handle(IpcChannels.snippetGroupDelete, (_e, id: string) => ctx.snippets.removeGroup(id))
 
   // ---- 端口转发 / 隧道 ----
   ipcMain.handle(IpcChannels.tunnelList, () => ctx.tunnels.list())
-  ipcMain.handle(IpcChannels.tunnelCreate, (_e, input: TunnelInput) =>
-    ctx.tunnels.create(input)
-  )
+  ipcMain.handle(IpcChannels.tunnelCreate, (_e, input: TunnelInput) => ctx.tunnels.create(input))
   ipcMain.handle(IpcChannels.tunnelUpdate, (_e, id: string, input: TunnelInput) =>
     ctx.tunnels.update(id, input)
   )
@@ -298,9 +291,7 @@ export function registerIpcHandlers(ctx: AppContext): void {
 
   // ---- 传输记录 ----
   ipcMain.handle(IpcChannels.transferRecordsList, () => ctx.transfers.list())
-  ipcMain.handle(IpcChannels.transferRecordsRemove, (_e, id: string) =>
-    ctx.transfers.remove(id)
-  )
+  ipcMain.handle(IpcChannels.transferRecordsRemove, (_e, id: string) => ctx.transfers.remove(id))
   ipcMain.handle(IpcChannels.transferRecordsClear, () => ctx.transfers.clear())
   ipcMain.handle(IpcChannels.transferReveal, async (_e, localPath: string) => {
     if (!localPath) return false

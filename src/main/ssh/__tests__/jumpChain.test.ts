@@ -18,7 +18,8 @@ function makeMeta(id: string, name: string, jumpChain?: string[]): ConnectionMet
     createdAt: 0,
     updatedAt: 0,
     timeoutMs: null,
-    jumpChain: jumpChain ?? []
+    jumpChain: jumpChain ?? [],
+    mcpAccess: true
   }
 }
 

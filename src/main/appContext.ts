@@ -10,6 +10,7 @@ import { HostKeyStore } from './store/hostKeyStore'
 import { SnippetStore } from './store/snippetStore'
 import { TransferStore } from './store/transferStore'
 import { AiChatStore } from './store/aiChatStore'
+import { McpAuditStore } from './store/mcpAuditStore'
 import { SafeStorageProtector } from './safeStorageProtector'
 import { ConnectionManager } from './ssh/connectionManager'
 import { SessionManager, SessionEventSink } from './ssh/sessionManager'
@@ -35,6 +36,7 @@ export class AppContext {
   readonly snippets: SnippetStore
   readonly transfers: TransferStore
   readonly aiChats: AiChatStore
+  readonly mcpAudit: McpAuditStore
   readonly ssh: ConnectionManager
   readonly sessions: SessionManager
   readonly sftp: SftpService
@@ -62,6 +64,7 @@ export class AppContext {
     this.snippets = new SnippetStore(join(userDataDir, 'snippets.json'))
     this.transfers = new TransferStore(join(userDataDir, 'transfers.json'))
     this.aiChats = new AiChatStore(join(userDataDir, 'ai-chats.json'))
+    this.mcpAudit = new McpAuditStore(join(userDataDir, 'mcp-audit.json'))
     const tunnelStore = new TunnelStore(join(userDataDir, 'tunnels.json'))
 
     this.hostKeyGate = new HostKeyGate(this.hostKeys, (request) => {
@@ -212,7 +215,11 @@ export class AppContext {
       }
     )
 
-    this.mcp = new McpService(this)
+    this.mcp = new McpService(this, (ev) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        win.webContents.send(IpcChannels.evMcpActivity, ev)
+      }
+    })
 
     this.updates = new UpdateService((ev) => {
       for (const win of BrowserWindow.getAllWindows()) {

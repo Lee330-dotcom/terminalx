@@ -21,7 +21,8 @@ const META: ConnectionMeta = {
   createdAt: 0,
   updatedAt: 0,
   timeoutMs: null,
-  jumpChain: []
+  jumpChain: [],
+  mcpAccess: true
 }
 
 interface Harness {

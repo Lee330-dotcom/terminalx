@@ -193,7 +193,8 @@ export class ConnectionManager {
   async exec(
     connectionId: string,
     command: string,
-    timeoutMs = EXEC_TIMEOUT_MS
+    timeoutMs = EXEC_TIMEOUT_MS,
+    onOutput?: (chunk: string, channel: 'stdout' | 'stderr') => void
   ): Promise<ExecCommandResult> {
     const handle = await this.acquire(connectionId)
     const started = Date.now()
@@ -230,9 +231,11 @@ export class ConnectionManager {
           }, timeoutMs)
           stream.on('data', (d: Buffer) => {
             outBytes = collect(out, d, outBytes)
+            if (onOutput && !truncated) onOutput(d.toString('utf8'), 'stdout')
           })
           stream.stderr.on('data', (d: Buffer) => {
             errBytes = collect(errOut, d, errBytes)
+            if (onOutput) onOutput(d.toString('utf8'), 'stderr')
           })
           stream.on('close', (code: number | null) => {
             clearTimeout(timer)

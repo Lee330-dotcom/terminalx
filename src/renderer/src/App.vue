@@ -6,6 +6,7 @@ import {
   ArrowUp,
   Close,
   Connection,
+  Cpu,
   Folder,
   FolderAdd,
   FolderOpened,
@@ -29,6 +30,7 @@ import TunnelPanel from './components/TunnelPanel.vue'
 import ImportDialog from './components/ImportDialog.vue'
 import HostKeyDialog from './components/HostKeyDialog.vue'
 import McpConfirmDialog from './components/McpConfirmDialog.vue'
+import McpActivityPanel from './components/McpActivityPanel.vue'
 import SnippetRunnerDialog from './components/SnippetRunnerDialog.vue'
 import WorkspaceGrid from './components/workspace/WorkspaceGrid.vue'
 import { useWorkspaceStore, PaneState } from './stores/workspace'
@@ -38,6 +40,7 @@ import { useAppStore } from './stores/app'
 import { useSettingsStore } from './stores/settings'
 import { useHostKeyStore } from './stores/hostKeys'
 import { useMcpConfirmStore } from './stores/mcpConfirm'
+import { useMcpActivityStore } from './stores/mcpActivity'
 import { useSnippetStore } from './stores/snippets'
 import { t, currentLang } from './i18n'
 import { MAX_PANES_PER_TAB } from './workspace/splitTree'
@@ -53,6 +56,7 @@ import type { ConnectionFilter } from './filter'
 const workspaceStore = useWorkspaceStore()
 const hostKeyStore = useHostKeyStore()
 const mcpConfirmStore = useMcpConfirmStore()
+const mcpActivityStore = useMcpActivityStore()
 const snippetStore = useSnippetStore()
 const appStore = useAppStore()
 const settingsStore = useSettingsStore()
@@ -400,6 +404,7 @@ onMounted(() => {
   workspaceStore.ensureStatusListener()
   hostKeyStore.ensurePromptListener()
   mcpConfirmStore.ensurePromptListener()
+  mcpActivityStore.ensureListener()
   void snippetStore.load()
   document.addEventListener('keydown', onGlobalKeydown)
 })
@@ -460,6 +465,15 @@ onUnmounted(() => {
             <el-icon><Plus /></el-icon>
             {{ t('app.newConnection') }}
           </el-button>
+          <el-tooltip :content="t('app.mcpEntry')" placement="bottom">
+            <el-button class="gear-btn" text size="small" @click="mcpActivityStore.open()">
+              <el-icon :size="15"><Cpu /></el-icon>
+              <span class="ai-entry-label">MCP</span>
+              <span v-if="mcpActivityStore.runningCount" class="mcp-running-badge">{{
+                mcpActivityStore.runningCount
+              }}</span>
+            </el-button>
+          </el-tooltip>
           <el-tooltip :content="t('app.tunnelEntry')" placement="bottom">
             <el-button class="gear-btn" text size="small" @click="toggleTunnelPanel">
               <el-icon :size="15"><Link /></el-icon>
@@ -714,6 +728,7 @@ onUnmounted(() => {
       <ImportDialog v-model:visible="importVisible" @imported="appStore.refresh()" />
       <HostKeyDialog />
       <McpConfirmDialog />
+      <McpActivityPanel @open-settings="settingsVisible = true" />
       <SnippetRunnerDialog />
       <CommandPalette
         :visible="cmdPaletteVisible"
@@ -891,6 +906,20 @@ onUnmounted(() => {
 .ai-entry-btn {
   gap: 4px;
 }
+.mcp-running-badge {
+  min-width: 16px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 999px;
+  padding: 0 5px;
+  margin-left: 4px;
+  font-size: 10px;
+  text-align: center;
+  background: color-mix(in srgb, var(--tx-accent) 22%, transparent);
+  color: var(--tx-accent);
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 45%, transparent);
+}
+
 .ai-entry-label {
   color: var(--tx-accent);
   font-size: 11px;

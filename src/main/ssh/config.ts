@@ -96,7 +96,8 @@ export async function buildConnectConfigFromInput(
     createdAt: 0,
     updatedAt: 0,
     timeoutMs: input.timeoutMs ?? null,
-    jumpChain: input.jumpChain ?? []
+    jumpChain: input.jumpChain ?? [],
+    mcpAccess: true
   }
   return buildConnectConfig(meta, secret, options)
 }

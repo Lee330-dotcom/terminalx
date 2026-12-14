@@ -7,6 +7,7 @@ import {
   AiDoneEvent,
   HostKeyPrompt,
   IpcChannels,
+  McpActivityEvent,
   McpCommandConfirm,
   RendererApi,
   SessionDataEvent,
@@ -29,8 +30,7 @@ const api: RendererApi = {
   probeConnections: (targets) => ipcRenderer.invoke(IpcChannels.connProbe, targets),
   testConnection: (input, existingId) =>
     ipcRenderer.invoke(IpcChannels.connTest, input, existingId),
-  cloneConnection: (sourceId, input) =>
-    ipcRenderer.invoke(IpcChannels.connClone, sourceId, input),
+  cloneConnection: (sourceId, input) => ipcRenderer.invoke(IpcChannels.connClone, sourceId, input),
   generateKeyPair: (opts) => ipcRenderer.invoke(IpcChannels.keyGenerate, opts),
   scanSshKeys: () => ipcRenderer.invoke(IpcChannels.keyScanSshDir),
   listGroups: () => ipcRenderer.invoke(IpcChannels.groupList),
@@ -163,6 +163,16 @@ const api: RendererApi = {
     const listener: (e: IpcRendererEvent, ev: McpCommandConfirm) => void = (_e, ev) => cb(ev)
     ipcRenderer.on(IpcChannels.evMcpConfirm, listener)
     return () => ipcRenderer.removeListener(IpcChannels.evMcpConfirm, listener)
+  },
+  setConnectionMcpAccess: (id, enabled) =>
+    ipcRenderer.invoke(IpcChannels.connSetMcpAccess, id, enabled),
+  listMcpAudit: () => ipcRenderer.invoke(IpcChannels.mcpAuditList),
+  clearMcpAudit: () => ipcRenderer.invoke(IpcChannels.mcpAuditClear),
+  listMcpActivity: () => ipcRenderer.invoke(IpcChannels.mcpActivityList),
+  onMcpActivity: (cb): (() => void) => {
+    const listener: (e: IpcRendererEvent, ev: McpActivityEvent) => void = (_e, ev) => cb(ev)
+    ipcRenderer.on(IpcChannels.evMcpActivity, listener)
+    return () => ipcRenderer.removeListener(IpcChannels.evMcpActivity, listener)
   },
   listSnippets: () => ipcRenderer.invoke(IpcChannels.snippetList),
   upsertSnippet: (input) => ipcRenderer.invoke(IpcChannels.snippetUpsert, input),

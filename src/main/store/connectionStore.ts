@@ -25,6 +25,7 @@ export class ConnectionStore {
       if (c.favorite == null) c.favorite = false
       if (c.timeoutMs == null) c.timeoutMs = null
       if (!Array.isArray(c.jumpChain)) c.jumpChain = []
+      if (c.mcpAccess == null) c.mcpAccess = true
     }
     return data
   }
@@ -58,7 +59,8 @@ export class ConnectionStore {
       createdAt: now,
       updatedAt: now,
       timeoutMs: input.timeoutMs ?? null,
-      jumpChain: input.jumpChain ?? []
+      jumpChain: input.jumpChain ?? [],
+      mcpAccess: input.mcpAccess ?? true
     }
   }
 
@@ -105,7 +107,8 @@ export class ConnectionStore {
       color: input.color ?? prev.color,
       updatedAt: Date.now(),
       timeoutMs: input.timeoutMs ?? null,
-      jumpChain: input.jumpChain ?? []
+      jumpChain: input.jumpChain ?? [],
+      mcpAccess: input.mcpAccess ?? prev.mcpAccess
     }
     data.connections[idx] = meta
     await this.save(data)
@@ -148,6 +151,15 @@ export class ConnectionStore {
     const source = await this.vault.get(sourceId)
     if (source) await this.vault.set(meta.id, source)
     return meta
+  }
+
+  async setMcpAccess(id: string, enabled: boolean): Promise<ConnectionMeta> {
+    const data = await this.load()
+    const conn = data.connections.find((c) => c.id === id)
+    if (!conn) throw new Error(`connection not found: ${id}`)
+    conn.mcpAccess = enabled
+    await this.save(data)
+    return conn
   }
 
   async deleteConnection(id: string): Promise<void> {

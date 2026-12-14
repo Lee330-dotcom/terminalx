@@ -184,9 +184,7 @@ describe('ConnectionStore', () => {
         passphrase: 'ph'
       })
       // 源连接凭据未被修改
-      expect((await store.getSecret(source.id))?.privateKeyFile).toBe(
-        '/Users/me/.ssh/id_rsa_pum'
-      )
+      expect((await store.getSecret(source.id))?.privateKeyFile).toBe('/Users/me/.ssh/id_rsa_pum')
       expect((await store.listConnections()).length).toBe(2)
     })
 
@@ -268,6 +266,64 @@ describe('ConnectionStore', () => {
         authType: 'password'
       })
       expect(await store.getSecret(clone.id)).toBeNull()
+    })
+  })
+
+  describe('MCP 开放授权', () => {
+    it('新建连接默认对 MCP 开放', async () => {
+      const created = await store.createConnection({
+        name: 'm',
+        groupId: null,
+        host: 'h',
+        port: 22,
+        username: 'u',
+        authType: 'password',
+        password: 'p'
+      })
+      expect(created.mcpAccess).toBe(true)
+    })
+
+    it('setMcpAccess 切换并持久化', async () => {
+      const created = await store.createConnection({
+        name: 'm',
+        groupId: null,
+        host: 'h',
+        port: 22,
+        username: 'u',
+        authType: 'password',
+        password: 'p'
+      })
+      const updated = await store.setMcpAccess(created.id, false)
+      expect(updated.mcpAccess).toBe(false)
+      const reloaded = (await store.listConnections())[0]
+      expect(reloaded.mcpAccess).toBe(false)
+    })
+
+    it('旧数据缺字段时归一化为开放', async () => {
+      const legacy = {
+        connections: [
+          {
+            id: 'legacy',
+            name: 'old',
+            groupId: null,
+            host: '10.0.0.9',
+            port: 22,
+            username: 'u',
+            authType: 'password',
+            remark: '',
+            color: '',
+            favorite: false,
+            createdAt: 0,
+            updatedAt: 0,
+            timeoutMs: null,
+            jumpChain: []
+          }
+        ],
+        groups: []
+      }
+      await fs.writeFile(join(dir, 'connections.json'), JSON.stringify(legacy), 'utf8')
+      const list = await store.listConnections()
+      expect(list[0].mcpAccess).toBe(true)
     })
   })
 })

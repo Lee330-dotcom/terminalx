@@ -30,6 +30,8 @@ export interface ConnectionMeta {
    * 只存连接标识，凭据仍从凭据库按连接 ID 取。
    */
   jumpChain: string[]
+  /** 是否对内置 MCP Server 开放（默认开放；关闭后 Agent 不可见/不可操作） */
+  mcpAccess: boolean
 }
 
 export interface ConnectionInput {
@@ -51,6 +53,8 @@ export interface ConnectionInput {
   timeoutMs?: number | null
   /** 跳板连接链（有序），缺省表示直连 */
   jumpChain?: string[]
+  /** 是否对 MCP 开放，缺省沿用原值（新建默认开放） */
+  mcpAccess?: boolean
 }
 
 export interface ConnectionGroup {
@@ -411,6 +415,54 @@ export interface McpCommandConfirm {
   risk: CommandRiskLevel
 }
 
+/** MCP 执行审计条目：每次 exec_command 尝试一条。 */
+export interface McpAuditEntry {
+  id: string
+  timestamp: number
+  /** 调用方标识（HTTP User-Agent，缺省 'unknown'） */
+  caller: string
+  connectionId: string
+  connectionName: string
+  host: string
+  command: string
+  /** auto=策略自动放行；approved=用户批准；rejected=策略/用户/超时拒绝；denied=连接未授权或不存在 */
+  decision: 'auto' | 'approved' | 'rejected' | 'denied'
+  ok: boolean
+  exitCode: number | null
+  durationMs: number
+  /** stdout 首行或错误信息摘要 */
+  summary: string
+}
+
+/** MCP 实时活动事件（广播到所有窗口）。 */
+export interface McpActivityEvent {
+  type: 'exec-start' | 'exec-output' | 'exec-end'
+  executionId: string
+  connectionId: string
+  connectionName: string
+  command: string
+  caller: string
+  timestamp: number
+  /** exec-output：增量输出文本 */
+  output?: string
+  /** exec-end：执行结果 */
+  ok?: boolean
+  exitCode?: number | null
+  durationMs?: number
+}
+
+/** 进行中的 MCP 执行（面板打开时补齐实时列表）。 */
+export interface McpActiveExecution {
+  executionId: string
+  connectionId: string
+  connectionName: string
+  command: string
+  caller: string
+  startedAt: number
+  /** 最近输出尾（最多 4KB） */
+  outputTail: string
+}
+
 export interface ExecCommandResult {
   stdout: string
   stderr: string
@@ -699,6 +751,10 @@ export const IpcChannels = {
   hostKeyImport: 'host-key:import',
   hostKeyRespond: 'host-key:respond',
   mcpConfirmRespond: 'mcp:confirm-respond',
+  connSetMcpAccess: 'conn:set-mcp-access',
+  mcpAuditList: 'mcp:audit-list',
+  mcpAuditClear: 'mcp:audit-clear',
+  mcpActivityList: 'mcp:activity-list',
   snippetList: 'snippet:list',
   snippetUpsert: 'snippet:upsert',
   snippetDelete: 'snippet:delete',
@@ -722,6 +778,7 @@ export const IpcChannels = {
   evTransferStart: 'ev:transfer:start',
   evHostKeyPrompt: 'ev:host-key:prompt',
   evMcpConfirm: 'ev:mcp:confirm',
+  evMcpActivity: 'ev:mcp:activity',
   evSftpSearch: 'ev:sftp:search',
   evTunnelState: 'ev:tunnel:state',
   evUpdateProgress: 'ev:update:progress'
@@ -935,6 +992,16 @@ export interface RendererApi {
   respondMcpConfirm(requestId: string, approved: boolean): void
   /** 订阅 MCP 写命令执行确认请求 */
   onMcpConfirm(cb: (prompt: McpCommandConfirm) => void): () => void
+  /** 设置某连接是否对 MCP 开放 */
+  setConnectionMcpAccess(id: string, enabled: boolean): Promise<ConnectionMeta>
+  /** MCP 执行审计记录（倒序） */
+  listMcpAudit(): Promise<McpAuditEntry[]>
+  /** 清空 MCP 执行审计 */
+  clearMcpAudit(): Promise<void>
+  /** 当前进行中的 MCP 执行 */
+  listMcpActivity(): Promise<McpActiveExecution[]>
+  /** 订阅 MCP 实时活动事件 */
+  onMcpActivity(cb: (ev: McpActivityEvent) => void): () => void
   /** 读取快捷命令库（分组 + 快捷命令） */
   listSnippets(): Promise<SnippetLibrary>
   /** 新建或更新一条快捷命令 */

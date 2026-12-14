@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createServer } from 'net'
 import { McpService, truncateExecOutput } from '../mcpService'
-import { ExecCommandResult, McpCommandConfirm } from '@shared/types'
+import {
+  ExecCommandResult,
+  McpActivityEvent,
+  McpAuditEntry,
+  McpCommandConfirm
+} from '@shared/types'
 async function getFreePort(): Promise<number> {
   return new Promise((resolvePromise, reject) => {
     const srv = createServer()
@@ -26,7 +31,8 @@ const CONNECTION = {
   remark: '',
   color: '',
   createdAt: 0,
-  updatedAt: 0
+  updatedAt: 0,
+  mcpAccess: true
 }
 
 /** 写命令确认闸门的测试替身：记录请求，按测试预设的应答序列返回 */
@@ -37,6 +43,19 @@ const approval = {
   execCount: 0,
   mode: 'auto' as 'auto' | 'ask' | 'full'
 }
+
+/** 审计捕获：append 的测试替身 */
+const audit = {
+  entries: [] as (Omit<McpAuditEntry, 'id' | 'timestamp'> & { id: string; timestamp: number })[]
+}
+
+/** 活动事件捕获 */
+const activity = {
+  events: [] as McpActivityEvent[]
+}
+
+/** 连接授权开关：测试中可切换 */
+const access = { mcpAccess: true }
 
 function makeCtx(port: number): unknown {
   return {
@@ -56,15 +75,28 @@ function makeCtx(port: number): unknown {
       }
     },
     connections: {
-      listConnections: async () => [CONNECTION],
+      listConnections: async () => [{ ...CONNECTION, mcpAccess: access.mcpAccess }],
       listConnectionsWithStatus: async (isOnline: (id: string) => boolean) => [
-        { ...CONNECTION, online: isOnline('c1') }
+        { ...CONNECTION, mcpAccess: access.mcpAccess, online: isOnline('c1') }
       ]
+    },
+    mcpAudit: {
+      append: async (entry: Omit<McpAuditEntry, 'id' | 'timestamp'>): Promise<McpAuditEntry> => {
+        const full = { id: `a${audit.entries.length}`, timestamp: 0, ...entry }
+        audit.entries.push(full)
+        return full
+      }
     },
     ssh: {
       isOnline: () => true,
-      exec: async (_id: string, command: string): Promise<ExecCommandResult> => {
+      exec: async (
+        _id: string,
+        command: string,
+        _timeout?: number,
+        onOutput?: (chunk: string, channel: 'stdout' | 'stderr') => void
+      ): Promise<ExecCommandResult> => {
         approval.execCount++
+        if (command !== 'ls /tmp') onOutput?.('chunk-1', 'stdout')
         return {
           stdout: command === 'ls /tmp' ? 'A'.repeat(60 * 1024) : `stdout:${command}`,
           stderr: command === 'ls /tmp' ? 'B'.repeat(8 * 1024) : '',
@@ -87,7 +119,14 @@ function makeCtx(port: number): unknown {
       list: async (_id: string, path: string) => ({
         path,
         entries: [
-          { name: 'app.log', path: `${path}/app.log`, isDirectory: false, size: 10, mode: 0o100644, mtime: 1 }
+          {
+            name: 'app.log',
+            path: `${path}/app.log`,
+            isDirectory: false,
+            size: 10,
+            mode: 0o100644,
+            mtime: 1
+          }
         ]
       }),
       uploadAndWait: async () => ({ ok: true, message: '上传完成', bytesTransferred: 10 }),
@@ -131,8 +170,11 @@ describe('McpService Streamable HTTP + Bearer 鉴权', () => {
     approval.decisions = []
     approval.execCount = 0
     approval.mode = 'auto'
+    audit.entries = []
+    activity.events = []
+    access.mcpAccess = true
     port = await getFreePort()
-    service = new McpService(makeCtx(port) as never)
+    service = new McpService(makeCtx(port) as never, (ev) => activity.events.push(ev))
     await service.start()
   })
 
@@ -377,6 +419,90 @@ describe('McpService Streamable HTTP + Bearer 鉴权', () => {
     expect(text).toContain('connection_id')
   })
 
+  it('未授权连接不可见，执行/文件/读取/会话列举都被限制', async () => {
+    access.mcpAccess = false
+
+    const list = (await callTool('list_connections', {})) as {
+      result?: { content?: { text: string }[] }
+    }
+    const parsed = JSON.parse(list.result?.content?.[0].text ?? '{}') as {
+      connections?: unknown[]
+    }
+    expect(parsed.connections).toHaveLength(0)
+
+    const exec = (await callTool('exec_command', {
+      connection_id: 'c1',
+      command: 'cat /tmp/test'
+    })) as { result?: { content?: { text: string }[] } }
+    expect(exec.result?.content?.[0].text).toContain('该主机未对 MCP 开放')
+    expect(approval.execCount).toBe(0)
+
+    const sftp = (await callTool('sftp_list', {
+      connection_id: 'c1',
+      path: '/var/log'
+    })) as { result?: { content?: { text: string }[] } }
+    expect(sftp.result?.content?.[0].text).toContain('该主机未对 MCP 开放')
+
+    const read = (await callTool('read_terminal', { session_id: 's1' })) as {
+      result?: { content?: { text: string }[] }
+    }
+    expect(read.result?.content?.[0].text).toContain('该主机未对 MCP 开放')
+
+    const sessions = (await callTool('list_sessions', {})) as {
+      result?: { content?: { text: string }[] }
+    }
+    const sessionParsed = JSON.parse(sessions.result?.content?.[0].text ?? '{}') as {
+      sessions?: unknown[]
+    }
+    expect(sessionParsed.sessions).toHaveLength(0)
+  })
+
+  it('exec_command 各决议均写入审计', async () => {
+    // 自动放行
+    await callTool('exec_command', { connection_id: 'c1', command: 'cat /tmp/test' })
+    expect(audit.entries.at(-1)).toMatchObject({
+      decision: 'auto',
+      ok: true,
+      exitCode: 0,
+      connectionName: 'web01',
+      command: 'cat /tmp/test'
+    })
+    expect(audit.entries.at(-1)?.summary).toContain('stdout:cat /tmp/test')
+
+    // 用户批准
+    approval.decisions = [true]
+    await callTool('exec_command', { connection_id: 'c1', command: 'mkdir /tmp/x' })
+    expect(audit.entries.at(-1)).toMatchObject({ decision: 'approved', ok: true })
+
+    // 用户拒绝
+    approval.decisions = [false]
+    await callTool('exec_command', { connection_id: 'c1', command: 'mkdir /tmp/y' })
+    expect(audit.entries.at(-1)).toMatchObject({ decision: 'rejected', ok: false })
+
+    // 未授权
+    access.mcpAccess = false
+    await callTool('exec_command', { connection_id: 'c1', command: 'cat /tmp/test' })
+    expect(audit.entries.at(-1)).toMatchObject({ decision: 'denied', ok: false })
+    expect(audit.entries).toHaveLength(4)
+  })
+
+  it('活动事件按 start → output → end 推送', async () => {
+    await callTool('exec_command', { connection_id: 'c1', command: 'cat /tmp/test' })
+    const types = activity.events.map((e) => e.type)
+    expect(types[0]).toBe('exec-start')
+    expect(types[types.length - 1]).toBe('exec-end')
+    expect(types).toContain('exec-output')
+
+    const start = activity.events[0]
+    const end = activity.events[activity.events.length - 1]
+    expect(end.executionId).toBe(start.executionId)
+    expect(start.connectionName).toBe('web01')
+    expect(start.command).toBe('cat /tmp/test')
+    const out = activity.events.find((e) => e.type === 'exec-output')
+    expect(out?.output).toContain('chunk-1')
+    expect(end).toMatchObject({ ok: true, exitCode: 0 })
+  })
+
   it('未知路径返回 404，错误 JSON body 返回 400', async () => {
     const res404 = await fetch(`http://127.0.0.1:${port}/other`, {
       headers: { Authorization: `Bearer ${TOKEN}` }
@@ -394,12 +520,10 @@ describe('McpService Streamable HTTP + Bearer 鉴权', () => {
   it('mcpEnabled=false 时不启动服务', async () => {
     await service.stop()
     const port2 = await getFreePort()
-    const disabled = new McpService(
-      {
-        ...(makeCtx(port2) as Record<string, unknown>),
-        settings: { get: async () => ({ mcpEnabled: false, mcpPort: port2, mcpToken: TOKEN }) }
-      } as never
-    )
+    const disabled = new McpService({
+      ...(makeCtx(port2) as Record<string, unknown>),
+      settings: { get: async () => ({ mcpEnabled: false, mcpPort: port2, mcpToken: TOKEN }) }
+    } as never)
     await disabled.start()
     await expect(
       fetch(`http://127.0.0.1:${port2}/mcp`, {

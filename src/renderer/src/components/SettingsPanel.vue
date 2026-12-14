@@ -23,6 +23,7 @@ import {
   AiDiagnoseVerdict,
   AppInfo,
   CommandApprovalMode,
+  ConnectionWithStatus,
   LocalShellCandidate,
   LocalShellConfig,
   Settings,
@@ -167,6 +168,8 @@ const uiScale = ref(100)
 const uiFont = ref('')
 const mcpPort = ref(8080)
 const mcpConfirmTimeoutMs = ref(120000)
+/** 「开放主机」清单：MCP 可访问的连接集合 */
+const mcpConnections = ref<ConnectionWithStatus[]>([])
 const closeButtonAction = ref<'quit' | 'hide'>('hide')
 const transferSizeLimitMB = ref(1024)
 const aiBaseUrl = ref('')
@@ -669,9 +672,24 @@ async function pickLocalInstaller(): Promise<void> {
   }
 }
 
+async function loadMcpConnections(): Promise<void> {
+  try {
+    mcpConnections.value = await window.api.listConnections()
+  } catch {
+    mcpConnections.value = []
+  }
+}
+
+async function toggleMcpAccess(id: string, enabled: boolean): Promise<void> {
+  const updated = await window.api.setConnectionMcpAccess(id, enabled)
+  const idx = mcpConnections.value.findIndex((c) => c.id === id)
+  if (idx >= 0) mcpConnections.value[idx] = { ...mcpConnections.value[idx], ...updated }
+}
+
 async function load(): Promise<void> {
   await settingsStore.load()
   syncLocalRefs()
+  void loadMcpConnections()
   await syncAiState()
   appInfo.value = await window.api.getAppInfo()
   if (aiBaseUrl.value.trim() && aiKeySet.value) void loadModels(true)
@@ -687,6 +705,7 @@ watch(activeSection, (section) => {
   if (section === 'local' && detectedShells.value.length === 0) {
     void loadDetectedShells()
   }
+  if (section === 'mcp') void loadMcpConnections()
 })
 
 /** 指纹信任时间的本地化展示。 */
@@ -1163,6 +1182,22 @@ onUnmounted(() => {
                     {{ t('mcp.regenerate') }}
                   </el-button>
                 </div>
+              </div>
+            </SettingsGroup>
+
+            <SettingsGroup :title="t('mcp.openHosts')" :description="t('mcp.openHostsDesc')">
+              <p v-if="mcpConnections.length === 0" class="tool-desc">
+                {{ t('mcp.openHostsEmpty') }}
+              </p>
+              <div v-for="conn in mcpConnections" :key="conn.id" class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name">{{ conn.name }}</span>
+                  <span class="tool-desc">{{ conn.username }}@{{ conn.host }}:{{ conn.port }}</span>
+                </div>
+                <el-switch
+                  :model-value="conn.mcpAccess"
+                  @change="(v) => toggleMcpAccess(conn.id, v as boolean)"
+                />
               </div>
             </SettingsGroup>
 
