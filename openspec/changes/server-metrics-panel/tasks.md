@@ -27,4 +27,4 @@
 - [x] 4.2 `npm run typecheck` + `npx vitest run` 全绿；`npx prettier --write` 触碰文件
 - [x] 4.3 `npx openspec validate server-metrics-panel --strict` 通过
 - [x] 4.4 `npm run dev` 用户预览确认（真实 Linux 主机 4 项图表刷新、断开连接降级、切换窗格跟随）
-- [ ] 4.5 提交并更新 `execution-log.md`
+- [x] 4.5 提交并更新 `execution-log.md`
