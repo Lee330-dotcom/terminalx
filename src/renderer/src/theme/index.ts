@@ -123,7 +123,9 @@ export function onThemeChange(handler: (tokens: ThemeTokens) => void): () => voi
 export function applyUiFont(font: string): void {
   const root = document.documentElement.style
   if (font) {
-    const stack = `${font}, Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif`
+    // CJK 家族紧跟自定义字体之后：Helvetica Neue 等纯拉丁字体缺中文字形，
+    // 若 -apple-system 在前，macOS 会回退到宋体（衬线），中文界面很难看
+    const stack = `${font}, 'PingFang SC', 'Microsoft YaHei', Inter, -apple-system, BlinkMacSystemFont, sans-serif`
     root.setProperty('--tx-font', stack)
     document.body.style.fontFamily = stack
     root.setProperty('--el-font-family', stack)
@@ -147,8 +149,7 @@ function render(s: ThemeSettingsLike): ThemeTokens {
   const root = document.documentElement
   for (const [key, value] of Object.entries(vars)) root.style.setProperty(key, value)
   root.classList.toggle('dark', mode === 'dark')
-  root.dataset.skin =
-    s.uiSkin === 'winc' || s.uiSkin === 'termius' ? s.uiSkin : 'default'
+  root.dataset.skin = s.uiSkin === 'winc' || s.uiSkin === 'termius' ? s.uiSkin : 'default'
   document.body.style.background = tokens.surface.bg
   applyUiFont(s.uiFont)
 

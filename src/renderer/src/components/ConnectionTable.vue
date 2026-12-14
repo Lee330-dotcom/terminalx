@@ -276,7 +276,11 @@ watch(
             <el-checkbox v-model="selected" :value="c.id" @click.stop />
           </span>
           <span class="col-drag" />
-          <span class="col-star" @click.stop="toggleFavorite(c.id)">
+          <span
+            class="col-star"
+            :title="c.favorite ? t('common.unfavorite') : t('common.favorite')"
+            @click.stop="toggleFavorite(c.id)"
+          >
             <el-icon v-if="c.favorite" class="star filled"><StarFilled /></el-icon>
             <el-icon v-else class="star"><Star /></el-icon>
           </span>
@@ -301,7 +305,9 @@ watch(
           </span>
           <span class="col-addr">
             <span class="addr-text">{{ c.host }}</span>
-            <el-icon class="copy-icon" @click.stop="copyHost(c.host)"><DocumentCopy /></el-icon>
+            <el-icon class="copy-icon" :title="t('table.copyHost')" @click.stop="copyHost(c.host)"
+              ><DocumentCopy
+            /></el-icon>
           </span>
           <span class="col-info">
             <el-switch
@@ -381,14 +387,20 @@ watch(
           </svg>
           <span class="color-tag" :style="{ background: c.color }" />
           <span class="card-name" :title="c.name">{{ c.name }}</span>
-          <span class="card-star" @click.stop="toggleFavorite(c.id)">
+          <span
+            class="card-star"
+            :title="c.favorite ? t('common.unfavorite') : t('common.favorite')"
+            @click.stop="toggleFavorite(c.id)"
+          >
             <el-icon v-if="c.favorite" class="star filled"><StarFilled /></el-icon>
             <el-icon v-else class="star"><Star /></el-icon>
           </span>
         </div>
         <div class="card-addr">
           <span class="addr-text" :title="c.host">{{ c.host }}</span>
-          <el-icon class="copy-icon" @click.stop="copyHost(c.host)"><DocumentCopy /></el-icon>
+          <el-icon class="copy-icon" :title="t('table.copyHost')" @click.stop="copyHost(c.host)"
+            ><DocumentCopy
+          /></el-icon>
         </div>
         <div class="card-meta">
           <span

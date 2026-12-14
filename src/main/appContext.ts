@@ -166,6 +166,15 @@ export class AppContext {
         }
         const status = ev.ok ? 'done' : ev.error === '已取消' ? 'canceled' : 'error'
         void this.transfers.recordFinish(ev.transferId, status, ev.error)
+      },
+      emitUpdate: (ev) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          win.webContents.send(IpcChannels.evTransferUpdate, ev)
+        }
+        // 暂停等状态变化时刷新记录里的已传字节
+        if (typeof ev.transferred === 'number' && typeof ev.total === 'number') {
+          void this.transfers.recordProgress(ev.transferId, ev.transferred, ev.total)
+        }
       }
     }
     const searchSink: SearchEventSink = {
@@ -175,10 +184,19 @@ export class AppContext {
         }
       }
     }
-    this.sftp = new SftpService(this.ssh, transferSink, searchSink, async () => {
-      const settings = await this.settings.get()
-      return settings.transferSizeLimitMB * 1024 * 1024
-    })
+    this.sftp = new SftpService(
+      this.ssh,
+      transferSink,
+      searchSink,
+      async () => {
+        const settings = await this.settings.get()
+        return settings.transferSizeLimitMB * 1024 * 1024
+      },
+      async () => {
+        const settings = await this.settings.get()
+        return settings.transferConcurrency
+      }
+    )
 
     this.ai = new AiService(
       {

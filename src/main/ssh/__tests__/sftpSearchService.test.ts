@@ -121,9 +121,13 @@ describe('SftpService 文件名搜索：远端 find', () => {
   it('把 find 输出解析成条目并回报完成', async () => {
     const conns = new FakeSearchConnections()
     const collector = makeCollector()
-    const service = new SftpService(conns, { emitStart: () => {}, emitProgress: () => {}, emitDone: () => {} }, {
-      emitSearch: (ev) => collector.events.push(ev)
-    })
+    const service = new SftpService(
+      conns,
+      { emitStart: () => {}, emitProgress: () => {}, emitDone: () => {}, emitUpdate: () => {} },
+      {
+        emitSearch: (ev) => collector.events.push(ev)
+      }
+    )
 
     const id = await service.startSearch('c1', '/data', 'doc')
     const stream = await waitForStream(conns.execClient)
@@ -156,9 +160,13 @@ describe('SftpService 文件名搜索：远端 find', () => {
   it('关键字非法时报错而不是执行命令', async () => {
     const conns = new FakeSearchConnections()
     const collector = makeCollector()
-    const service = new SftpService(conns, { emitStart: () => {}, emitProgress: () => {}, emitDone: () => {} }, {
-      emitSearch: (ev) => collector.events.push(ev)
-    })
+    const service = new SftpService(
+      conns,
+      { emitStart: () => {}, emitProgress: () => {}, emitDone: () => {}, emitUpdate: () => {} },
+      {
+        emitSearch: (ev) => collector.events.push(ev)
+      }
+    )
 
     await service.startSearch('c1', '/data', "a'; rm -rf /")
     const done = await collector.waitDone()
@@ -171,9 +179,13 @@ describe('SftpService 文件名搜索：取消', () => {
   it('取消进行中的搜索会关闭远端通道并回报已取消', async () => {
     const conns = new FakeSearchConnections()
     const collector = makeCollector()
-    const service = new SftpService(conns, { emitStart: () => {}, emitProgress: () => {}, emitDone: () => {} }, {
-      emitSearch: (ev) => collector.events.push(ev)
-    })
+    const service = new SftpService(
+      conns,
+      { emitStart: () => {}, emitProgress: () => {}, emitDone: () => {}, emitUpdate: () => {} },
+      {
+        emitSearch: (ev) => collector.events.push(ev)
+      }
+    )
 
     const id = await service.startSearch('c1', '/data', 'doc')
     const stream = await waitForStream(conns.execClient)
@@ -193,9 +205,13 @@ describe('SftpService 文件名搜索：取消', () => {
   it('同一连接上发起新搜索会先取消旧搜索', async () => {
     const conns = new FakeSearchConnections()
     const collector = makeCollector()
-    const service = new SftpService(conns, { emitStart: () => {}, emitProgress: () => {}, emitDone: () => {} }, {
-      emitSearch: (ev) => collector.events.push(ev)
-    })
+    const service = new SftpService(
+      conns,
+      { emitStart: () => {}, emitProgress: () => {}, emitDone: () => {}, emitUpdate: () => {} },
+      {
+        emitSearch: (ev) => collector.events.push(ev)
+      }
+    )
 
     const first = await service.startSearch('c1', '/data', 'doc')
     const firstStream = await waitForStream(conns.execClient, 0)

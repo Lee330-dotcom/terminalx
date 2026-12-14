@@ -391,6 +391,7 @@ defineExpose({ fit: safeFit })
     <button
       v-if="selectionPos"
       class="ai-explain-btn"
+      :title="t('terminal.aiExplain')"
       :style="{ left: `${selectionPos.left}px`, top: `${selectionPos.top}px` }"
       @mousedown.prevent
       @click.stop="explainSelection"
@@ -413,6 +414,7 @@ defineExpose({ fit: safeFit })
           v-for="item in section.items"
           :key="item.id"
           class="terminal-menu-item"
+          :title="item.command"
           @click="runMenuSnippet(item)"
         >
           <span class="terminal-menu-item-name">{{ item.name }}</span>

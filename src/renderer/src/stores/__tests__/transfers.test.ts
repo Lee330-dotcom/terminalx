@@ -2,13 +2,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useTransferStore } from '../transfers'
-import { TransferDoneEvent, TransferProgressEvent, TransferStartEvent } from '@shared/types'
+import {
+  TransferDoneEvent,
+  TransferProgressEvent,
+  TransferStartEvent,
+  TransferUpdateEvent
+} from '@shared/types'
 
 type ApiMock = Record<string, ReturnType<typeof vi.fn>>
 
 const startHandlers: Array<(ev: TransferStartEvent) => void> = []
 const progressHandlers: Array<(ev: TransferProgressEvent) => void> = []
 const doneHandlers: Array<(ev: TransferDoneEvent) => void> = []
+const updateHandlers: Array<(ev: TransferUpdateEvent) => void> = []
 
 function makeApi(): ApiMock {
   return {
@@ -24,9 +30,16 @@ function makeApi(): ApiMock {
       doneHandlers.push(cb)
       return () => undefined
     }),
+    onTransferUpdate: vi.fn((cb: (ev: TransferUpdateEvent) => void) => {
+      updateHandlers.push(cb)
+      return () => undefined
+    }),
     sftpUpload: vi.fn(async () => 'up-1'),
     sftpDownload: vi.fn(async () => 'dl-1'),
-    sftpCancel: vi.fn(async () => undefined),
+    sftpTaskCancel: vi.fn(async () => undefined),
+    sftpTaskPause: vi.fn(async () => undefined),
+    sftpTaskResume: vi.fn(async () => undefined),
+    sftpTaskRetry: vi.fn(async () => undefined),
     listTransferRecords: vi.fn(async () => [] as unknown[]),
     removeTransferRecord: vi.fn(async () => undefined),
     clearTransferRecords: vi.fn(async () => undefined),
@@ -43,11 +56,15 @@ function emitProgress(ev: TransferProgressEvent): void {
 function emitDone(ev: TransferDoneEvent): void {
   for (const h of doneHandlers) h(ev)
 }
+function emitUpdate(ev: TransferUpdateEvent): void {
+  for (const h of updateHandlers) h(ev)
+}
 
 beforeEach(() => {
   startHandlers.length = 0
   progressHandlers.length = 0
   doneHandlers.length = 0
+  updateHandlers.length = 0
   setActivePinia(createPinia())
   ;(window as unknown as { api: ApiMock }).api = makeApi()
 })
@@ -67,8 +84,44 @@ describe('transfers store：传输条目状态', () => {
       id: 't1',
       direction: 'download',
       name: 'a.log',
-      status: 'running'
+      status: 'queued'
     })
+  })
+
+  it('update 事件驱动 running/paused/failed 状态', () => {
+    const store = useTransferStore()
+    emitStart({
+      transferId: 't1',
+      direction: 'download',
+      remotePath: '/data/a.log',
+      localPath: '/tmp/a.log',
+      startedAt: 1000
+    })
+    emitUpdate({ transferId: 't1', status: 'running', total: 1024 })
+    expect(store.transfers[0]).toMatchObject({ status: 'running', total: 1024 })
+
+    emitUpdate({ transferId: 't1', status: 'paused', transferred: 512 })
+    expect(store.transfers[0]).toMatchObject({ status: 'paused', transferred: 512 })
+
+    emitUpdate({ transferId: 't1', status: 'running' })
+    expect(store.transfers[0].status).toBe('running')
+
+    // 主进程 failed 在界面统一按 error 展示
+    emitUpdate({ transferId: 't1', status: 'failed', error: '连接中断' })
+    expect(store.transfers[0]).toMatchObject({ status: 'error', error: '连接中断' })
+  })
+
+  it('pause/resume/retry/cancel 转发到对应 API', async () => {
+    const store = useTransferStore()
+    const api = (window as unknown as { api: ApiMock }).api
+    await store.pause('t1')
+    await store.resume('t1')
+    await store.retry('t1')
+    await store.cancel('t1')
+    expect(api.sftpTaskPause).toHaveBeenCalledWith('t1')
+    expect(api.sftpTaskResume).toHaveBeenCalledWith('t1')
+    expect(api.sftpTaskRetry).toHaveBeenCalledWith('t1')
+    expect(api.sftpTaskCancel).toHaveBeenCalledWith('t1')
   })
 
   it('进度事件更新已传输字节', () => {

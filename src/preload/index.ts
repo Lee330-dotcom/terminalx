@@ -17,6 +17,7 @@ import {
   TransferProgressEvent,
   TransferDoneEvent,
   TransferStartEvent,
+  TransferUpdateEvent,
   TunnelState,
   UpdateProgressEvent
 } from '../shared/types'
@@ -115,6 +116,23 @@ const api: RendererApi = {
   sftpDownload: (connectionId, remotePath, localPath) =>
     ipcRenderer.invoke(IpcChannels.sftpDownload, connectionId, remotePath, localPath),
   sftpCancel: (transferId) => ipcRenderer.invoke(IpcChannels.sftpCancel, transferId),
+  sftpQueueList: () => ipcRenderer.invoke(IpcChannels.sftpQueueList),
+  sftpTaskPause: (transferId) => ipcRenderer.invoke(IpcChannels.sftpTaskPause, transferId),
+  sftpTaskResume: (transferId) => ipcRenderer.invoke(IpcChannels.sftpTaskResume, transferId),
+  sftpTaskCancel: (transferId) => ipcRenderer.invoke(IpcChannels.sftpTaskCancel, transferId),
+  sftpTaskRetry: (transferId) => ipcRenderer.invoke(IpcChannels.sftpTaskRetry, transferId),
+  onTransferUpdate: (cb): (() => void) => {
+    const listener: (e: IpcRendererEvent, ev: TransferUpdateEvent) => void = (_e, ev) => cb(ev)
+    ipcRenderer.on(IpcChannels.evTransferUpdate, listener)
+    return () => ipcRenderer.removeListener(IpcChannels.evTransferUpdate, listener)
+  },
+  sftpEditRead: (connectionId, path) =>
+    ipcRenderer.invoke(IpcChannels.sftpEditRead, connectionId, path),
+  sftpEditSave: (connectionId, path, content) =>
+    ipcRenderer.invoke(IpcChannels.sftpEditSave, connectionId, path, content),
+  sftpDirSize: (connectionId, path) =>
+    ipcRenderer.invoke(IpcChannels.sftpDirSize, connectionId, path),
+  localFsList: (dir) => ipcRenderer.invoke(IpcChannels.localFsList, dir),
   sftpSearch: (connectionId, root, keyword) =>
     ipcRenderer.invoke(IpcChannels.sftpSearch, connectionId, root, keyword),
   sftpSearchCancel: (searchId) => ipcRenderer.invoke(IpcChannels.sftpSearchCancel, searchId),

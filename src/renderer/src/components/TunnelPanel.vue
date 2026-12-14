@@ -148,7 +148,7 @@ onMounted(() => {
           <el-icon><Plus /></el-icon>
           {{ t('tunnel.new') }}
         </el-button>
-        <el-button text circle size="small" @click="emit('close')">
+        <el-button text circle size="small" :title="t('common.close')" @click="emit('close')">
           <el-icon :size="14"><Close /></el-icon>
         </el-button>
       </div>
@@ -169,7 +169,9 @@ onMounted(() => {
           <div class="tunnel-card-head">
             <div class="tunnel-card-title">
               <span class="tunnel-name">{{ tunnel.config.name }}</span>
-              <el-tag size="small" type="info" effect="plain">{{ typeLabel(tunnel.config.type) }}</el-tag>
+              <el-tag size="small" type="info" effect="plain">{{
+                typeLabel(tunnel.config.type)
+              }}</el-tag>
             </div>
             <el-tag
               size="small"
@@ -186,7 +188,9 @@ onMounted(() => {
             <span class="tunnel-dot">·</span>
             <span>{{ t('tunnel.listenAddr', { addr: listenAddr(tunnel) }) }}</span>
             <span v-if="tunnel.config.type !== 'dynamic'" class="tunnel-dot">·</span>
-            <span v-if="tunnel.config.type !== 'dynamic'">{{ tunnel.config.targetHost }}:{{ tunnel.config.targetPort }}</span>
+            <span v-if="tunnel.config.type !== 'dynamic'"
+              >{{ tunnel.config.targetHost }}:{{ tunnel.config.targetPort }}</span
+            >
           </div>
 
           <div v-if="tunnel.errorMessage" class="tunnel-card-error">
@@ -195,7 +199,12 @@ onMounted(() => {
 
           <div class="tunnel-card-foot">
             <div class="tunnel-traffic">
-              <span>{{ t('tunnel.traffic', { up: store.formatBytes(tunnel.bytesUp), down: store.formatBytes(tunnel.bytesDown) }) }}</span>
+              <span>{{
+                t('tunnel.traffic', {
+                  up: store.formatBytes(tunnel.bytesUp),
+                  down: store.formatBytes(tunnel.bytesDown)
+                })
+              }}</span>
               <span v-if="tunnel.activeConnections > 0" class="tunnel-connections">
                 · {{ t('tunnel.connections', { n: tunnel.activeConnections }) }}
               </span>
@@ -271,7 +280,12 @@ onMounted(() => {
             <el-input v-model="formModel.listenHost" />
           </el-form-item>
           <el-form-item :label="t('tunnel.listenPort')">
-            <el-input-number v-model="formModel.listenPort" :min="0" :max="65535" controls-position="right" />
+            <el-input-number
+              v-model="formModel.listenPort"
+              :min="0"
+              :max="65535"
+              controls-position="right"
+            />
           </el-form-item>
         </div>
         <p v-if="listenHint" class="tunnel-field-hint">{{ listenHint }}</p>
@@ -281,13 +295,20 @@ onMounted(() => {
               <el-input v-model="formModel.targetHost" />
             </el-form-item>
             <el-form-item :label="t('tunnel.targetPort')">
-              <el-input-number v-model="formModel.targetPort" :min="1" :max="65535" controls-position="right" />
+              <el-input-number
+                v-model="formModel.targetPort"
+                :min="1"
+                :max="65535"
+                controls-position="right"
+              />
             </el-form-item>
           </div>
           <p v-if="targetHint" class="tunnel-field-hint">{{ targetHint }}</p>
         </template>
         <el-form-item>
-          <el-checkbox v-model="formModel.autoReconnect">{{ t('tunnel.autoReconnect') }}</el-checkbox>
+          <el-checkbox v-model="formModel.autoReconnect">{{
+            t('tunnel.autoReconnect')
+          }}</el-checkbox>
         </el-form-item>
         <el-form-item>
           <el-checkbox v-model="formModel.autoStart">{{ t('tunnel.autoStart') }}</el-checkbox>

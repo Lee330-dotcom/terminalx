@@ -4,9 +4,13 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { SftpEntry, SftpSearchEvent } from '@shared/types'
 import { useTransferStore } from '../stores/transfers'
 import { copyToClipboard } from '../utils/clipboard'
+import { isOurDrag, readDragPayload, setDragPayload } from '../utils/sftpDrag'
 import { t } from '../i18n'
+import LocalFilePane from './LocalFilePane.vue'
+import SftpEditorDialog from './SftpEditorDialog.vue'
 
 const props = defineProps<{ connectionId: string }>()
+const emit = defineEmits<{ 'dual-pane-change': [dual: boolean] }>()
 
 const transferStore = useTransferStore()
 const currentPath = ref('/')
@@ -22,6 +26,48 @@ const previewVisible = ref(false)
 const previewText = ref('')
 const previewTitle = ref('')
 const selectedPath = ref<string | null>(null)
+
+/** 双栏视图：左侧本地窗格 + 右侧远程树，偏好持久化 */
+const DUAL_PANE_KEY = 'terminalx.sftpDualPane'
+const dualPane = ref(localStorage.getItem(DUAL_PANE_KEY) === '1')
+function toggleDualPane(): void {
+  dualPane.value = !dualPane.value
+  localStorage.setItem(DUAL_PANE_KEY, dualPane.value ? '1' : '0')
+  emit('dual-pane-change', dualPane.value)
+}
+
+/** 视图模式：树形 / 平铺列表（当前目录），偏好持久化 */
+const VIEW_MODE_KEY = 'terminalx.sftpViewMode'
+const viewMode = ref<'tree' | 'list'>(
+  localStorage.getItem(VIEW_MODE_KEY) === 'list' ? 'list' : 'tree'
+)
+const listEntries = ref<SftpEntry[]>([])
+
+function setViewMode(mode: 'tree' | 'list'): void {
+  if (viewMode.value === mode) return
+  viewMode.value = mode
+  localStorage.setItem(VIEW_MODE_KEY, mode)
+  if (mode === 'list') void loadList()
+}
+
+/** 列表视图：拉取当前目录并平铺展示（目录在前，名称排序） */
+async function loadList(fromPath?: string): Promise<void> {
+  const path = fromPath ?? currentPath.value
+  try {
+    const result = await window.api.sftpList(props.connectionId, path)
+    const entries = [...result.entries].sort((a, b) => {
+      if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1
+      return a.name.localeCompare(b.name)
+    })
+    listEntries.value = entries
+  } catch (err) {
+    ElMessage.error(t('sftp.listFailed', { err: String(err) }))
+  }
+}
+
+/** 远程文件编辑器 */
+const editorVisible = ref(false)
+const editorPath = ref('')
 
 /** 文件名搜索 */
 const searchKeyword = ref('')
@@ -142,19 +188,25 @@ function collapseItem(item: TreeItem): void {
   item.expanded = false
 }
 
-function onTreeClick(item: TreeItem): void {
+function onTreeClick(item: { path: string }): void {
   selectedPath.value = item.path
   contextMenu.value.visible = false
 }
 
-function onTreeDblclick(item: TreeItem): void {
-  // 双击目录：进入该目录（面包屑与搜索范围随之变化）；
-  // 双击文件：预览
+function onTreeDblclick(item: FileNode): void {
+  // 双击目录：进入该目录；双击文件：在内置编辑器中打开
   if (item.isDirectory) {
     navigateTo(item.path)
     return
   }
-  void previewFile(item)
+  openEditor(item)
+}
+
+function openEditor(item: FileNode | SftpEntry | null): void {
+  closeContext()
+  if (!item || item.isDirectory) return
+  editorPath.value = item.path
+  editorVisible.value = true
 }
 
 function onContextMenu(e: MouseEvent, item: FileNode): void {
@@ -172,6 +224,7 @@ function onPanelClick(): void {
 function navigateTo(path: string): void {
   treeItems.value = []
   void refreshTree(path)
+  if (viewMode.value === 'list') void loadList(path)
 }
 
 function closeContext(): void {
@@ -366,9 +419,60 @@ function parentDirOf(item: FileNode): string {
   return item.path.slice(0, item.path.length - item.name.length - 1) || '/'
 }
 
+async function doPreview(): Promise<void> {
+  closeContext()
+  const item = contextMenu.value.item
+  if (item) await previewFile(item)
+}
+
+/** 远程条目作为拖拽源：本地窗格接收后触发下载 */
+function onRemoteDragStart(e: DragEvent, item: FileNode | SftpEntry): void {
+  setDragPayload(e, {
+    kind: 'remote',
+    path: item.path,
+    name: item.name,
+    isDirectory: item.isDirectory
+  })
+}
+
+/** 目录大小统计：右键目录后展示递归统计结果 */
+async function doDirSize(): Promise<void> {
+  closeContext()
+  const item = contextMenu.value.item
+  if (!item || !item.isDirectory) return
+  const path = item.path
+  try {
+    const r = await window.api.sftpDirSize(props.connectionId, path)
+    let text = t('sftp.sizeStatResult', {
+      path: r.path,
+      size: formatSize(r.bytes),
+      files: r.files,
+      dirs: r.dirs
+    })
+    if (r.truncated) text += t('sftp.sizeStatTruncated')
+    await ElMessageBox.alert(text, t('sftp.sizeStatTitle'), {
+      confirmButtonText: t('common.close')
+    })
+  } catch (err) {
+    ElMessage.error(t('sftp.readFailed', { err: String(err) }))
+  }
+}
+
+/** 本地窗格拖拽过来的文件 → 下载到本地窗格当前目录 */
+async function onPaneDownload(payload: { remotePath: string; localPath: string }): Promise<void> {
+  await transferStore.download(props.connectionId, payload.remotePath, payload.localPath)
+}
+
 async function doRefresh(): Promise<void> {
   closeContext()
   const item = contextMenu.value.item
+  if (viewMode.value === 'list') {
+    // 列表模式：重新拉取当前目录
+    treeItems.value = []
+    await refreshTree(currentPath.value)
+    await loadList()
+    return
+  }
   if (!item) {
     // 刷新根目录
     treeItems.value = []
@@ -430,6 +534,7 @@ async function doCreateFolder(): Promise<void> {
     // Reload parent
     treeItems.value = []
     await refreshTree(currentPath.value)
+    if (viewMode.value === 'list') await loadList()
   } catch {
     /* cancelled */
   }
@@ -473,6 +578,7 @@ async function doDelete(): Promise<void> {
     await window.api.sftpDelete(props.connectionId, item.path)
     treeItems.value = []
     await refreshTree(currentPath.value)
+    if (viewMode.value === 'list') await loadList()
   } catch {
     /* cancelled */
   }
@@ -495,6 +601,18 @@ function formatSize(size: number): string {
   return `${(size / 1024 / 1024 / 1024).toFixed(2)} GB`
 }
 
+function isSymlinkMode(mode: number): boolean {
+  return (mode & 0o170000) === 0o120000
+}
+
+/** mtime 为秒级时间戳，列表列与本地窗格一样只展示到分钟 */
+function formatMtime(sec: number): string {
+  if (!sec) return ''
+  const d = new Date(sec * 1000)
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 function formatMode(mode: number, isDir: boolean): string {
   let s = isDir ? 'd' : '-'
   for (const shift of [6, 3, 0]) {
@@ -505,8 +623,36 @@ function formatMode(mode: number, isDir: boolean): string {
   return s
 }
 
-function onDrop(e: DragEvent): void {
+function onRemoteDragOver(e: DragEvent): void {
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+  dragOver.value = true
+}
+
+function onRemoteDragLeave(e: DragEvent): void {
+  const related = e.relatedTarget as Node | null
+  if (related && (e.currentTarget as HTMLElement).contains(related)) return
   dragOver.value = false
+}
+
+/** 远程区域接收拖入：本地窗格条目或系统文件 → 上传到当前目录 */
+function onRemoteDrop(e: DragEvent): void {
+  e.preventDefault()
+  dragOver.value = false
+  if (isOurDrag(e)) {
+    const data = readDragPayload(e)
+    if (!data || data.kind !== 'local') return
+    if (data.isDirectory) {
+      ElMessage.warning(t('sftp.dirTransferUnsupported'))
+      return
+    }
+    void transferStore.upload(
+      props.connectionId,
+      data.path,
+      joinPosix(currentPath.value, data.name)
+    )
+    return
+  }
   const files = e.dataTransfer?.files
   if (!files) return
   for (const file of Array.from(files)) {
@@ -530,6 +676,18 @@ const pathParts = computed(() => {
 /** 传输记录抽屉 */
 const recordsVisible = ref(false)
 const recordFilter = ref<'all' | 'download' | 'upload'>('all')
+const RECORD_FILTERS = [
+  { value: 'all', label: 'sftp.recordsFilterAll' },
+  { value: 'download', label: 'sftp.recordsFilterDownload' },
+  { value: 'upload', label: 'sftp.recordsFilterUpload' }
+] as const
+
+/** 记录状态 → 徽章配色（failed 与渲染层 error 同为失败态） */
+function recordStatusClass(status: string): string {
+  if (status === 'done') return 'status-done'
+  if (status === 'canceled') return 'status-canceled'
+  return 'status-danger'
+}
 
 const filteredRecords = computed(() => {
   const all = transferStore.records
@@ -556,11 +714,16 @@ watch(
 
 function transferStatusLabel(status: string): string {
   switch (status) {
+    case 'queued':
+      return t('sftp.statusQueued')
     case 'running':
       return t('sftp.statusRunning')
+    case 'paused':
+      return t('sftp.statusPaused')
     case 'done':
       return t('sftp.statusDone')
     case 'error':
+    case 'failed':
       return t('sftp.statusError')
     case 'canceled':
       return t('sftp.statusCanceled')
@@ -605,6 +768,8 @@ let unsubSearch: (() => void) | null = null
 onMounted(() => {
   document.addEventListener('click', onGlobalClick)
   unsubSearch = window.api.onSftpSearch(onSearchEvent)
+  // 持久化的双栏偏好：挂载时通知外层调整宽度
+  if (dualPane.value) emit('dual-pane-change', true)
 })
 
 onUnmounted(() => {
@@ -620,26 +785,26 @@ watch(
   () => {
     currentPath.value = '/'
     treeItems.value = []
+    listEntries.value = []
     selectedPath.value = null
     clearSearch()
     void refreshTree()
+    if (viewMode.value === 'list') void loadList('/')
   },
   { immediate: true }
 )
 </script>
 
 <template>
-  <div
-    class="sftp-panel"
-    :class="{ 'drag-over': dragOver }"
-    @dragover.prevent="dragOver = true"
-    @dragleave="dragOver = false"
-    @drop.prevent="onDrop"
-    @click="onPanelClick"
-  >
+  <div class="sftp-panel" @click="onPanelClick">
     <!-- Toolbar -->
     <div class="sftp-toolbar">
-      <button class="tool-btn active" :title="t('sftp.treeView')">
+      <button
+        class="tool-btn"
+        :class="{ active: viewMode === 'tree' }"
+        :title="t('sftp.treeView')"
+        @click.stop="setViewMode('tree')"
+      >
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
           <rect x="1" y="1" width="5" height="4" rx="1" />
           <rect x="1" y="7" width="5" height="4" rx="1" />
@@ -650,12 +815,35 @@ watch(
           <rect x="8" y="13" width="7" height="2" rx="0.5" />
         </svg>
       </button>
-      <button class="tool-btn" :title="t('sftp.listView')">
+      <button
+        class="tool-btn"
+        :class="{ active: viewMode === 'list' }"
+        :title="t('sftp.listView')"
+        @click.stop="setViewMode('list')"
+      >
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
           <rect x="1" y="2" width="14" height="2" rx="0.5" />
           <rect x="1" y="6" width="14" height="2" rx="0.5" />
           <rect x="1" y="10" width="14" height="2" rx="0.5" />
           <rect x="1" y="14" width="14" height="1" rx="0.5" />
+        </svg>
+      </button>
+      <button
+        class="tool-btn"
+        :class="{ active: dualPane }"
+        :title="t('sftp.dualPane')"
+        @click.stop="toggleDualPane"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+        >
+          <rect x="1.5" y="2" width="13" height="12" rx="1.5" />
+          <path d="M8 2v12" />
         </svg>
       </button>
       <div class="toolbar-sep" />
@@ -702,7 +890,7 @@ watch(
 
     <!-- Breadcrumb -->
     <div class="sftp-breadcrumb">
-      <button class="breadcrumb-btn" @click.stop="navigateTo('/')">
+      <button class="breadcrumb-btn" :title="t('sftp.goRoot')" @click.stop="navigateTo('/')">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
           <path d="M2 3h5l2 2h5v8H2V3z" />
         </svg>
@@ -786,6 +974,7 @@ watch(
         <button
           class="scope-opt"
           :class="{ active: searchScope === 'current' }"
+          :title="t('sftp.searchScopeCurrent')"
           @click.stop="setSearchScope('current')"
         >
           {{ t('sftp.searchScopeCurrent') }}
@@ -793,152 +982,246 @@ watch(
         <button
           class="scope-opt"
           :class="{ active: searchScope === 'root' }"
+          :title="t('sftp.searchScopeRoot')"
           @click.stop="setSearchScope('root')"
         >
           {{ t('sftp.searchScopeRoot') }}
         </button>
       </div>
-      <button v-if="searching" class="search-btn stop" @click.stop="stopSearch">
+      <button
+        v-if="searching"
+        class="search-btn stop"
+        :title="t('sftp.searchStop')"
+        @click.stop="stopSearch"
+      >
         {{ t('sftp.searchStop') }}
       </button>
-      <button v-else class="search-btn" @click.stop="startSearch">
+      <button v-else class="search-btn" :title="t('sftp.search')" @click.stop="startSearch">
         {{ t('sftp.search') }}
       </button>
     </div>
 
-    <!-- Tree -->
-    <div class="sftp-tree">
-      <template v-if="searchActive">
-        <div class="search-status">
-          <span>{{
-            t('sftp.searchResultCount', { n: searchResults.length, root: searchRootPath })
-          }}</span>
-          <span v-if="searching" class="search-status-running">{{ t('sftp.searching') }}</span>
-          <span v-else-if="searchStopped" class="search-status-warn">{{
-            t('sftp.searchStopped')
-          }}</span>
-          <span v-else-if="searchTruncated" class="search-status-warn">{{
-            t('sftp.searchTruncated')
-          }}</span>
-        </div>
-        <div v-if="!searching && searchResults.length === 0" class="tree-empty">
-          {{ t('sftp.searchNoResult') }}
-        </div>
-        <div
-          v-for="entry in searchResults"
-          :key="entry.path"
-          class="tree-item search-result"
-          :class="{ 'is-dir': entry.isDirectory }"
-          @click.stop="onSearchResultClick(entry)"
-          @contextmenu.stop="onSearchResultContextMenu($event, entry)"
-        >
-          <span class="tree-icon">
-            <svg
-              v-if="entry.isDirectory"
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="currentColor"
-              class="icon-folder"
+    <!-- Body：双栏时左侧本地窗格 + 右侧远程树 -->
+    <div class="sftp-body">
+      <LocalFilePane v-show="dualPane" @download="onPaneDownload" />
+      <div
+        class="sftp-remote"
+        :class="{ 'drag-over': dragOver }"
+        @dragover="onRemoteDragOver"
+        @dragleave="onRemoteDragLeave"
+        @drop.prevent="onRemoteDrop"
+      >
+        <!-- Tree -->
+        <div class="sftp-tree">
+          <template v-if="searchActive">
+            <div class="search-status">
+              <span>{{
+                t('sftp.searchResultCount', { n: searchResults.length, root: searchRootPath })
+              }}</span>
+              <span v-if="searching" class="search-status-running">{{ t('sftp.searching') }}</span>
+              <span v-else-if="searchStopped" class="search-status-warn">{{
+                t('sftp.searchStopped')
+              }}</span>
+              <span v-else-if="searchTruncated" class="search-status-warn">{{
+                t('sftp.searchTruncated')
+              }}</span>
+            </div>
+            <div v-if="!searching && searchResults.length === 0" class="tree-empty">
+              {{ t('sftp.searchNoResult') }}
+            </div>
+            <div
+              v-for="entry in searchResults"
+              :key="entry.path"
+              class="tree-item search-result"
+              :class="{ 'is-dir': entry.isDirectory }"
+              draggable="true"
+              @dragstart="onRemoteDragStart($event, entry)"
+              @click.stop="onSearchResultClick(entry)"
+              @contextmenu.stop="onSearchResultContextMenu($event, entry)"
             >
-              <path d="M2 3h5l2 2h5v8H2V3z" />
-            </svg>
-            <svg
-              v-else
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="currentColor"
-              class="icon-file"
+              <span class="tree-icon">
+                <svg
+                  v-if="entry.isDirectory"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  class="icon-folder"
+                >
+                  <path d="M2 3h5l2 2h5v8H2V3z" />
+                </svg>
+                <svg
+                  v-else
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  class="icon-file"
+                >
+                  <path d="M4 1h5l4 4v10H4V1z" />
+                </svg>
+              </span>
+              <span class="search-result-main">
+                <span class="tree-name">
+                  <template v-for="(part, i) in highlightParts(entry.name)" :key="i">
+                    <span :class="part.hit ? 'search-hit' : ''">{{ part.text }}</span>
+                  </template>
+                </span>
+                <span class="search-result-dir" :title="resultDir(entry)">{{
+                  '\u200E' + resultDir(entry)
+                }}</span>
+              </span>
+              <span v-if="!entry.isDirectory && entry.size > 0" class="tree-size">{{
+                formatSize(entry.size)
+              }}</span>
+            </div>
+          </template>
+          <template v-else-if="viewMode === 'list'">
+            <div class="list-header">
+              <span class="list-head-icon" />
+              <span class="list-head-name">{{ t('sftp.colName') }}</span>
+              <span class="tree-size">{{ t('sftp.colSize') }}</span>
+              <span class="tree-mode">{{ t('sftp.colMode') }}</span>
+              <span class="list-mtime">{{ t('sftp.colMtime') }}</span>
+            </div>
+            <div v-if="listEntries.length === 0" class="tree-empty">{{ t('sftp.emptyDir') }}</div>
+            <div
+              v-for="entry in listEntries"
+              :key="entry.path"
+              class="tree-item list-row"
+              :class="{
+                selected: selectedPath === entry.path,
+                'is-dir': entry.isDirectory
+              }"
+              :title="entry.path"
+              draggable="true"
+              @dragstart="onRemoteDragStart($event, entry)"
+              @click.stop="onTreeClick(entry)"
+              @dblclick.stop="onTreeDblclick(entry)"
+              @contextmenu.stop="onContextMenu($event, entry)"
             >
-              <path d="M4 1h5l4 4v10H4V1z" />
-            </svg>
-          </span>
-          <span class="search-result-main">
-            <span class="tree-name">
-              <template v-for="(part, i) in highlightParts(entry.name)" :key="i">
-                <span :class="part.hit ? 'search-hit' : ''">{{ part.text }}</span>
-              </template>
-            </span>
-            <span class="search-result-dir" :title="resultDir(entry)">{{
-              '\u200E' + resultDir(entry)
-            }}</span>
-          </span>
-          <span v-if="!entry.isDirectory && entry.size > 0" class="tree-size">{{
-            formatSize(entry.size)
-          }}</span>
+              <span class="tree-icon">
+                <svg
+                  v-if="isSymlinkMode(entry.mode)"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                >
+                  <path d="M6 10l4-4M6 6h4v4" />
+                </svg>
+                <svg
+                  v-else-if="entry.isDirectory"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  class="icon-folder"
+                >
+                  <path d="M2 3h5l2 2h5v8H2V3z" />
+                </svg>
+                <svg
+                  v-else
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  class="icon-file"
+                >
+                  <path d="M4 1h5l4 4v10H4V1z" />
+                </svg>
+              </span>
+              <span class="tree-name">{{ entry.name }}</span>
+              <span class="tree-size">{{ entry.isDirectory ? '' : formatSize(entry.size) }}</span>
+              <span class="tree-mode">{{ formatMode(entry.mode, entry.isDirectory) }}</span>
+              <span class="list-mtime">{{ formatMtime(entry.mtime) }}</span>
+            </div>
+          </template>
+          <template v-else>
+            <div v-if="treeItems.length === 0" class="tree-empty">{{ t('sftp.emptyDir') }}</div>
+            <div
+              v-for="item in treeItems"
+              :key="item.path"
+              class="tree-item"
+              :class="{
+                selected: selectedPath === item.path,
+                'is-dir': item.isDirectory
+              }"
+              :style="{ paddingLeft: `${item.depth * 20 + 8}px` }"
+              draggable="true"
+              @dragstart="onRemoteDragStart($event, item)"
+              @click.stop="onTreeClick(item)"
+              @dblclick.stop="onTreeDblclick(item)"
+              @contextmenu.stop="onContextMenu($event, item)"
+            >
+              <span
+                class="tree-arrow"
+                @click.stop="item.isDirectory ? toggleExpand(item) : undefined"
+              >
+                <template v-if="item.isDirectory">
+                  <span v-if="item.loading" class="tree-spinner" />
+                  <svg
+                    v-else-if="item.expanded"
+                    width="10"
+                    height="10"
+                    viewBox="0 0 10 10"
+                    fill="currentColor"
+                  >
+                    <path d="M2 3l3 4 3-4z" />
+                  </svg>
+                  <svg v-else width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
+                    <path d="M3 2l4 3-4 3z" />
+                  </svg>
+                </template>
+              </span>
+              <span class="tree-icon">
+                <template v-if="item.isSymlink">
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                  >
+                    <path d="M6 10l4-4M6 6h4v4" />
+                  </svg>
+                </template>
+                <template v-else-if="item.isDirectory">
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    class="icon-folder"
+                  >
+                    <path d="M2 3h5l2 2h5v8H2V3z" />
+                  </svg>
+                </template>
+                <template v-else>
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    class="icon-file"
+                  >
+                    <path d="M4 1h5l4 4v10H4V1z" />
+                  </svg>
+                </template>
+              </span>
+              <span class="tree-name">
+                {{ item.name }}
+                <span v-if="item.isSymlink" class="tree-symlink">→ {{ basename(item.path) }}</span>
+              </span>
+              <span v-if="!item.isDirectory" class="tree-size">{{ formatSize(item.size) }}</span>
+              <span class="tree-mode">{{ formatMode(item.mode, item.isDirectory) }}</span>
+            </div>
+          </template>
         </div>
-      </template>
-      <template v-else>
-        <div v-if="treeItems.length === 0" class="tree-empty">{{ t('sftp.emptyDir') }}</div>
-        <div
-          v-for="item in treeItems"
-          :key="item.path"
-          class="tree-item"
-          :class="{
-            selected: selectedPath === item.path,
-            'is-dir': item.isDirectory
-          }"
-          :style="{ paddingLeft: `${item.depth * 20 + 8}px` }"
-          @click.stop="onTreeClick(item)"
-          @dblclick.stop="onTreeDblclick(item)"
-          @contextmenu.stop="onContextMenu($event, item)"
-        >
-          <span class="tree-arrow" @click.stop="item.isDirectory ? toggleExpand(item) : undefined">
-            <template v-if="item.isDirectory">
-              <span v-if="item.loading" class="tree-spinner" />
-              <svg
-                v-else-if="item.expanded"
-                width="10"
-                height="10"
-                viewBox="0 0 10 10"
-                fill="currentColor"
-              >
-                <path d="M2 3l3 4 3-4z" />
-              </svg>
-              <svg v-else width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
-                <path d="M3 2l4 3-4 3z" />
-              </svg>
-            </template>
-          </span>
-          <span class="tree-icon">
-            <template v-if="item.isSymlink">
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.2"
-              >
-                <path d="M6 10l4-4M6 6h4v4" />
-              </svg>
-            </template>
-            <template v-else-if="item.isDirectory">
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-                class="icon-folder"
-              >
-                <path d="M2 3h5l2 2h5v8H2V3z" />
-              </svg>
-            </template>
-            <template v-else>
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" class="icon-file">
-                <path d="M4 1h5l4 4v10H4V1z" />
-              </svg>
-            </template>
-          </span>
-          <span class="tree-name">
-            {{ item.name }}
-            <span v-if="item.isSymlink" class="tree-symlink">→ {{ basename(item.path) }}</span>
-          </span>
-          <span v-if="!item.isDirectory" class="tree-size">{{ formatSize(item.size) }}</span>
-          <span class="tree-mode">{{ formatMode(item.mode, item.isDirectory) }}</span>
-        </div>
-      </template>
+      </div>
     </div>
 
     <!-- Transfers -->
@@ -962,7 +1245,7 @@ watch(
       >
         <span class="transfer-name" :title="tr.remotePath">{{ tr.name }}</span>
         <el-progress
-          v-if="tr.status === 'running'"
+          v-if="tr.status === 'running' || tr.status === 'paused'"
           class="transfer-progress"
           :percentage="
             tr.total > 0 ? Math.min(100, Math.round((tr.transferred / tr.total) * 100)) : 0
@@ -980,10 +1263,34 @@ watch(
           v-if="tr.status === 'running'"
           size="small"
           text
+          @click="transferStore.pause(tr.id)"
+        >
+          {{ t('sftp.pause') }}
+        </el-button>
+        <el-button
+          v-if="tr.status === 'paused'"
+          size="small"
+          text
+          @click="transferStore.resume(tr.id)"
+        >
+          {{ t('sftp.resume') }}
+        </el-button>
+        <el-button
+          v-if="tr.status === 'running' || tr.status === 'queued' || tr.status === 'paused'"
+          size="small"
+          text
           type="danger"
           @click="transferStore.cancel(tr.id)"
         >
           {{ t('common.cancel') }}
+        </el-button>
+        <el-button
+          v-if="tr.status === 'error'"
+          size="small"
+          text
+          @click="transferStore.retry(tr.id)"
+        >
+          {{ t('sftp.retry') }}
         </el-button>
         <el-button
           v-else-if="tr.direction === 'download' && tr.status === 'done'"
@@ -1050,6 +1357,60 @@ watch(
       <div
         class="ctx-item"
         :class="{ disabled: !contextMenu.item || contextMenu.item.isDirectory }"
+        @click.stop="openEditor(contextMenu.item)"
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        >
+          <path d="M11 2l3 3-8 8H3v-3l8-8z" />
+        </svg>
+        {{ t('sftp.edit') }}
+      </div>
+      <div
+        class="ctx-item"
+        :class="{ disabled: !contextMenu.item || contextMenu.item.isDirectory }"
+        @click.stop="doPreview"
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        >
+          <circle cx="8" cy="8" r="2.5" />
+          <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" />
+        </svg>
+        {{ t('sftp.preview') }}
+      </div>
+      <div
+        class="ctx-item"
+        :class="{ disabled: !contextMenu.item || !contextMenu.item.isDirectory }"
+        @click.stop="doDirSize"
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        >
+          <path d="M2 13V4h5l2 2h5v7H2z" />
+          <path d="M6 10h4M6 8h4" />
+        </svg>
+        {{ t('sftp.sizeStat') }}
+      </div>
+      <div class="ctx-sep" />
+      <div
+        class="ctx-item"
+        :class="{ disabled: !contextMenu.item || contextMenu.item.isDirectory }"
         @click.stop="doDownload"
       >
         <svg
@@ -1106,6 +1467,9 @@ watch(
       <pre class="preview-text">{{ previewText }}</pre>
     </el-dialog>
 
+    <!-- 远程文件编辑器 -->
+    <SftpEditorDialog v-model="editorVisible" :connection-id="connectionId" :path="editorPath" />
+
     <!-- 传输记录抽屉 -->
     <el-drawer
       v-model="recordsVisible"
@@ -1114,48 +1478,119 @@ watch(
       direction="rtl"
     >
       <div class="records-toolbar">
-        <el-radio-group v-model="recordFilter" size="small">
-          <el-radio-button value="all">{{ t('sftp.recordsFilterAll') }}</el-radio-button>
-          <el-radio-button value="download">{{ t('sftp.recordsFilterDownload') }}</el-radio-button>
-          <el-radio-button value="upload">{{ t('sftp.recordsFilterUpload') }}</el-radio-button>
-        </el-radio-group>
-        <el-button size="small" :disabled="!filteredRecords.length" @click="clearAllRecords">
+        <div class="records-filter" role="group">
+          <button
+            v-for="opt in RECORD_FILTERS"
+            :key="opt.value"
+            class="records-filter-opt"
+            :class="{ active: recordFilter === opt.value }"
+            @click="recordFilter = opt.value"
+          >
+            {{ t(opt.label) }}
+          </button>
+        </div>
+        <button class="records-clear" :disabled="!filteredRecords.length" @click="clearAllRecords">
           {{ t('sftp.recordsClear') }}
-        </el-button>
+        </button>
       </div>
-      <div v-if="!filteredRecords.length" class="records-empty">{{ t('sftp.recordsEmpty') }}</div>
+      <div v-if="!filteredRecords.length" class="records-empty">
+        <svg
+          width="28"
+          height="28"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.2"
+        >
+          <circle cx="8" cy="8" r="6" />
+          <path d="M8 4.5V8l2.5 1.5" />
+        </svg>
+        <span>{{ t('sftp.recordsEmpty') }}</span>
+      </div>
       <div v-for="rec in filteredRecords" :key="rec.id" class="record-item">
-        <div class="record-head">
-          <span class="record-name" :title="rec.remotePath">{{ rec.name }}</span>
-          <span class="record-tag" :class="`record-${rec.direction}`">
-            {{
+        <span class="record-dir" :class="rec.direction">
+          <svg
+            v-if="rec.direction === 'download'"
+            width="13"
+            height="13"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+          >
+            <path d="M8 3v9M4 8l4 4 4-4" />
+            <path d="M3 14h10" />
+          </svg>
+          <svg
+            v-else
+            width="13"
+            height="13"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+          >
+            <path d="M8 12V3M4 7l4-4 4 4" />
+            <path d="M3 14h10" />
+          </svg>
+        </span>
+        <div class="record-body">
+          <div class="record-head">
+            <span class="record-name" :title="rec.remotePath">{{ rec.name }}</span>
+            <span class="record-status" :class="recordStatusClass(rec.status)">
+              {{ transferStatusLabel(rec.status) }}
+            </span>
+          </div>
+          <div class="record-meta">
+            <span>{{
               rec.direction === 'download'
                 ? t('sftp.recordsFilterDownload')
                 : t('sftp.recordsFilterUpload')
-            }}
-          </span>
-          <span class="transfer-status" :class="`transfer-status-${rec.status}`">
-            {{ transferStatusLabel(rec.status) }}
-          </span>
-        </div>
-        <div class="record-meta">
-          <span>{{ formatTime(rec.startedAt) }}</span>
-          <span>{{ formatSize(rec.total || rec.transferred) }}</span>
-        </div>
-        <div class="record-path" :title="rec.localPath">{{ rec.localPath }}</div>
-        <div v-if="rec.error" class="record-error" :title="rec.error">{{ rec.error }}</div>
-        <div class="record-actions">
-          <el-button
-            v-if="rec.direction === 'download' && rec.status === 'done'"
-            size="small"
-            text
-            @click="revealTransfer(rec.localPath)"
-          >
-            {{ t('sftp.reveal') }}
-          </el-button>
-          <el-button size="small" text type="danger" @click="removeRecord(rec.id)">
-            {{ t('sftp.recordsDelete') }}
-          </el-button>
+            }}</span>
+            <span class="record-dot">·</span>
+            <span>{{ formatTime(rec.startedAt) }}</span>
+            <span class="record-dot">·</span>
+            <span>{{ formatSize(rec.total || rec.transferred) }}</span>
+            <span class="record-actions">
+              <button
+                v-if="rec.direction === 'download' && rec.status === 'done'"
+                class="record-act"
+                :title="t('sftp.reveal')"
+                @click="revealTransfer(rec.localPath)"
+              >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                >
+                  <path d="M2 4h4l2 2h6v7H2V4z" />
+                </svg>
+              </button>
+              <button
+                class="record-act danger"
+                :title="t('sftp.recordsDelete')"
+                @click="removeRecord(rec.id)"
+              >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                >
+                  <path
+                    d="M3 4h10M6 4V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1M5 4v9a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1V4"
+                  />
+                </svg>
+              </button>
+            </span>
+          </div>
+          <div class="record-path" :title="rec.localPath">{{ rec.localPath }}</div>
+          <div v-if="rec.error" class="record-error" :title="rec.error">{{ rec.error }}</div>
         </div>
       </div>
     </el-drawer>
@@ -1172,7 +1607,21 @@ watch(
   position: relative;
   overflow: hidden;
 }
-.sftp-panel.drag-over::after {
+/* 双栏：本地窗格 + 远程区并排 */
+.sftp-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.sftp-remote {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+.sftp-remote.drag-over::after {
   content: '松开鼠标上传到当前目录';
   position: absolute;
   inset: 0;
@@ -1186,7 +1635,7 @@ watch(
   z-index: 10;
   pointer-events: none;
 }
-:lang(en-US) .sftp-panel.drag-over::after {
+:lang(en-US) .sftp-remote.drag-over::after {
   content: 'Release to upload to current directory';
 }
 
@@ -1558,7 +2007,41 @@ watch(
   width: 75px;
   text-align: right;
   flex-shrink: 0;
-  font-family: 'Menlo, Monaco, monospace';
+  font-family: var(--tx-font-mono);
+}
+
+/* 列表视图：当前目录平铺，列宽与树内行一致 */
+.list-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--tx-border);
+  background: var(--tx-bg);
+  color: var(--tx-text-3);
+  font-size: 11px;
+}
+.list-head-icon {
+  width: 14px;
+  flex-shrink: 0;
+}
+.list-head-name {
+  flex: 1;
+  min-width: 0;
+}
+.list-row {
+  padding: 0 8px;
+}
+.list-mtime {
+  width: 78px;
+  text-align: right;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--tx-text-3);
 }
 
 /* Context Menu */
@@ -1664,6 +2147,12 @@ watch(
 .transfer-status-running {
   color: var(--tx-accent);
 }
+.transfer-status-queued {
+  color: var(--tx-text-3);
+}
+.transfer-status-paused {
+  color: var(--tx-warning);
+}
 .transfer-error {
   /* 失败原因独占一行完整显示：原因常被单行省略截掉，用户看不到就等于没告知 */
   flex: 0 0 100%;
@@ -1678,19 +2167,107 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.records-filter {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--tx-border);
+  border-radius: var(--tx-radius-sm);
+  background: var(--tx-bg);
+}
+.records-filter-opt {
+  height: 24px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--tx-radius-xs);
+  background: transparent;
+  color: var(--tx-text-3);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.records-filter-opt:hover {
+  color: var(--tx-text);
+}
+.records-filter-opt.active {
+  background: var(--tx-accent-soft);
+  color: var(--tx-accent);
+  font-weight: 500;
+}
+.records-clear {
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--tx-radius-sm);
+  background: transparent;
+  color: var(--tx-text-3);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.records-clear:hover:not(:disabled) {
+  background: var(--tx-hover);
+  color: var(--tx-text);
+}
+.records-clear:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .records-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 64px 0;
   color: var(--tx-text-3);
   font-size: 13px;
-  text-align: center;
-  padding: 24px 0;
+}
+.records-empty svg {
+  opacity: 0.5;
 }
 .record-item {
+  display: flex;
+  gap: 10px;
   border: 1px solid var(--tx-border);
-  border-radius: 6px;
-  padding: 8px 10px;
+  border-radius: var(--tx-radius-md);
+  padding: 10px 12px;
   margin-bottom: 8px;
+  background: var(--tx-card);
+  transition: border-color 0.15s;
+}
+.record-item:hover {
+  border-color: color-mix(in srgb, var(--tx-accent) 38%, var(--tx-border));
+}
+.record-dir {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--tx-radius-md);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.record-dir.download {
+  color: var(--tx-accent);
+  background: var(--tx-accent-soft);
+}
+.record-dir.upload {
+  color: var(--tx-success);
+  background: var(--tx-success-soft);
+}
+.record-body {
+  flex: 1;
+  min-width: 0;
 }
 .record-head {
   display: flex;
@@ -1699,55 +2276,86 @@ watch(
 }
 .record-name {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--tx-text);
   font-size: 13px;
+  font-weight: 500;
 }
-.record-tag {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--tx-border);
-  color: var(--tx-text-3);
+.record-status {
   flex-shrink: 0;
+  font-size: 11px;
+  line-height: 1.7;
+  padding: 0 8px;
+  border-radius: var(--tx-radius-full);
 }
-.record-download {
-  color: var(--tx-accent);
-  border-color: var(--tx-accent);
-}
-.record-upload {
+.record-status.status-done {
   color: var(--tx-success);
-  border-color: var(--tx-success);
+  background: var(--tx-success-soft);
+}
+.record-status.status-danger {
+  color: var(--tx-danger);
+  background: var(--tx-danger-soft);
+}
+.record-status.status-canceled {
+  color: var(--tx-text-3);
+  background: var(--tx-fill);
 }
 .record-meta {
   display: flex;
-  gap: 12px;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
   color: var(--tx-text-3);
   font-size: 11px;
-  margin-top: 4px;
+}
+.record-dot {
+  opacity: 0.6;
+}
+.record-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+.record-act {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--tx-radius-xs);
+  background: transparent;
+  color: var(--tx-text-3);
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.record-act:hover {
+  background: var(--tx-hover);
+  color: var(--tx-text);
+}
+.record-act.danger:hover {
+  background: var(--tx-danger-soft);
+  color: var(--tx-danger);
 }
 .record-path {
+  margin-top: 3px;
   color: var(--tx-text-3);
   font-size: 11px;
-  margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .record-error {
+  margin-top: 3px;
   color: var(--tx-danger);
   font-size: 11px;
-  margin-top: 2px;
   line-height: 1.5;
   word-break: break-word;
-}
-.record-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-top: 4px;
 }
 
 /* Preview */

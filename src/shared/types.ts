@@ -140,6 +140,8 @@ export interface Settings {
   commandApprovalMode: CommandApprovalMode
   /** 单文件传输大小上限（MB），超过该大小的文件会被拒绝传输 */
   transferSizeLimitMB: number
+  /** 传输队列并发数（1-4） */
+  transferConcurrency: number
   /** 本地终端（local shell）启动配置 */
   localShell: LocalShellConfig
 }
@@ -550,6 +552,81 @@ export interface TransferResult {
   bytesTransferred: number
 }
 
+// ---- 本地文件浏览 ----
+
+export interface LocalFsEntry {
+  name: string
+  path: string
+  isDirectory: boolean
+  size: number
+  mtime: number
+}
+
+export interface LocalFsListResult {
+  path: string
+  /** 上级目录；根目录时为 null */
+  parentPath: string | null
+  entries: LocalFsEntry[]
+}
+
+// ---- 传输队列（A6） ----
+
+export type TransferTaskStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'canceled'
+
+/** 主进程队列中的传输任务快照 */
+export interface SftpTaskInfo {
+  id: string
+  connectionId: string
+  direction: 'upload' | 'download'
+  localPath: string
+  remotePath: string
+  transferred: number
+  total: number
+  status: TransferTaskStatus
+  error?: string
+  startedAt: number
+}
+
+/** 任务状态变化广播（排队 / 暂停 / 继续 / 失败等） */
+export interface TransferUpdateEvent {
+  transferId: string
+  status: TransferTaskStatus
+  transferred?: number
+  total?: number
+  error?: string
+}
+
+// ---- 远程文件编辑器 ----
+
+export interface SftpEditContent {
+  path: string
+  content: string
+  /** 文件超过读取上限，内容已截断 */
+  truncated: boolean
+  /** 文件大小（字节） */
+  size: number
+  /** 超过上限时不可保存 */
+  readOnly: boolean
+}
+
+export interface SftpEditSaveResult {
+  /** 远端备份文件路径 */
+  backupPath: string
+  /** 写回字节数 */
+  bytes: number
+}
+
+// ---- 目录大小统计 ----
+
+export interface SftpDirSizeResult {
+  path: string
+  bytes: number
+  files: number
+  dirs: number
+  /** 达到条目上限，结果为部分统计 */
+  truncated: boolean
+}
+
 // ---- 导入 ----
 
 export type ImportKind = 'bastion' | 'template'
@@ -757,6 +834,15 @@ export const IpcChannels = {
   sftpUpload: 'sftp:upload',
   sftpDownload: 'sftp:download',
   sftpCancel: 'sftp:cancel',
+  sftpQueueList: 'sftp:queue-list',
+  sftpTaskPause: 'sftp:task-pause',
+  sftpTaskResume: 'sftp:task-resume',
+  sftpTaskCancel: 'sftp:task-cancel',
+  sftpTaskRetry: 'sftp:task-retry',
+  sftpEditRead: 'sftp:edit-read',
+  sftpEditSave: 'sftp:edit-save',
+  sftpDirSize: 'sftp:dir-size',
+  localFsList: 'local:fs-list',
   sftpSearch: 'sftp:search',
   sftpSearchCancel: 'sftp:search-cancel',
   transferRecordsList: 'transfer:records-list',
@@ -812,6 +898,7 @@ export const IpcChannels = {
   evTransferProgress: 'ev:transfer:progress',
   evTransferDone: 'ev:transfer:done',
   evTransferStart: 'ev:transfer:start',
+  evTransferUpdate: 'ev:transfer:update',
   evHostKeyPrompt: 'ev:host-key:prompt',
   evMcpConfirm: 'ev:mcp:confirm',
   evMcpActivity: 'ev:mcp:activity',
@@ -992,6 +1079,30 @@ export interface RendererApi {
   sftpUpload(connectionId: string, localPath: string, remotePath: string): Promise<string>
   sftpDownload(connectionId: string, remotePath: string, localPath: string): Promise<string>
   sftpCancel(transferId: string): Promise<void>
+  /** 传输队列快照（含排队 / 暂停 / 失败任务，供界面按需对账） */
+  sftpQueueList(): Promise<SftpTaskInfo[]>
+  /** 暂停运行中或排队中的任务，保留已传数据 */
+  sftpTaskPause(transferId: string): Promise<void>
+  /** 继续已暂停的任务，从断点续传 */
+  sftpTaskResume(transferId: string): Promise<void>
+  /** 取消任务并清理 `.part` 临时文件 */
+  sftpTaskCancel(transferId: string): Promise<void>
+  /** 重试失败的任务，从已传偏移续传 */
+  sftpTaskRetry(transferId: string): Promise<void>
+  /** 订阅任务状态变化（排队 / 暂停 / 继续等） */
+  onTransferUpdate(cb: (ev: TransferUpdateEvent) => void): () => void
+  /** 读取远程文本文件用于内置编辑（上限 5MB） */
+  sftpEditRead(connectionId: string, path: string): Promise<SftpEditContent>
+  /** 备份原文件后以临时文件 + rename 原子回写 */
+  sftpEditSave(
+    connectionId: string,
+    path: string,
+    content: string
+  ): Promise<SftpEditSaveResult>
+  /** 递归统计远程目录总大小与文件/目录数量 */
+  sftpDirSize(connectionId: string, path: string): Promise<SftpDirSizeResult>
+  /** 浏览本机目录（只读）；缺省为 Home 目录 */
+  localFsList(dir?: string): Promise<LocalFsListResult>
   /** 按名称递归搜索远程目录树，返回 searchId；结果通过 onSftpSearch 推送 */
   sftpSearch(connectionId: string, root: string, keyword: string): Promise<string>
   sftpSearchCancel(searchId: string): Promise<void>

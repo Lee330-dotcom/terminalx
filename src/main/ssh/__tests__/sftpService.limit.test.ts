@@ -16,6 +16,10 @@ import {
 function makeFakeSsh(): { ssh: ConnectionManager; sftp: Record<string, unknown> } {
   const sftp: Record<string, unknown> = {
     end: () => undefined,
+    stat: (_path: string, cb: (err: Error | null, attrs?: unknown) => void) =>
+      cb(new Error('ENOENT')),
+    unlink: (_path: string, cb: (err?: Error | null) => void) => cb(null),
+    rename: (_from: string, _to: string, cb: (err?: Error | null) => void) => cb(null),
     createWriteStream: () =>
       new Writable({
         write(_chunk, _enc, cb) {
@@ -40,7 +44,8 @@ function makeSink(): TransferEventSink & { done: Array<{ ok: boolean; error?: st
     done,
     emitStart: () => undefined,
     emitProgress: () => undefined,
-    emitDone: (ev) => done.push({ ok: ev.ok, error: ev.error })
+    emitDone: (ev) => done.push({ ok: ev.ok, error: ev.error }),
+    emitUpdate: () => undefined
   }
 }
 

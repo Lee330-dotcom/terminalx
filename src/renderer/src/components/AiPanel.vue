@@ -309,7 +309,7 @@ function outputText(item: ChatTimelineItem): string {
         <span>AI</span>
         <span v-if="currentScope" class="ai-scope">{{ currentScope }}</span>
       </div>
-      <el-button text circle size="small" @click="emit('close')">
+      <el-button text circle size="small" :title="t('common.close')" @click="emit('close')">
         <el-icon :size="14"><Close /></el-icon>
       </el-button>
     </header>
@@ -318,6 +318,7 @@ function outputText(item: ChatTimelineItem): string {
       <button
         class="ai-tab"
         :class="{ active: aiStore.panelTab === 'analysis' }"
+        :title="t('ai.tabAnalysis')"
         @click="switchTab('analysis')"
       >
         {{ t('ai.tabAnalysis') }}
@@ -326,6 +327,7 @@ function outputText(item: ChatTimelineItem): string {
         class="ai-tab"
         :class="{ active: aiStore.panelTab === 'assistant' }"
         :disabled="!connectedTab"
+        :title="t('ai.tabAssistant')"
         @click="switchTab('assistant')"
       >
         {{ t('ai.tabAssistant') }}

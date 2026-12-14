@@ -22,6 +22,7 @@ import { parseKnownHosts } from './ssh/hostKeyUtils'
 import { applySystemSettings, applyWindowUi } from './uiSettings'
 import { buildPreview, toConnectionInputs } from './import/importService'
 import { detectShells, resolveDefaultShell } from './local/shellDiscovery'
+import { listLocalDir } from './local/localFsService'
 
 const MCP_SETTING_KEYS = ['mcpEnabled', 'mcpPort', 'mcpDisabledTools'] as const
 
@@ -228,6 +229,31 @@ export function registerIpcHandlers(ctx: AppContext): void {
     ctx.sftp.startSearch(connectionId, root, keyword)
   )
   ipcMain.handle(IpcChannels.sftpSearchCancel, (_e, searchId) => ctx.sftp.cancelSearch(searchId))
+
+  // ---- 传输队列 / 内置编辑器 / 目录大小 / 本地浏览 ----
+  ipcMain.handle(IpcChannels.sftpQueueList, () => ctx.sftp.queueList())
+  ipcMain.handle(IpcChannels.sftpTaskPause, (_e, transferId: string) =>
+    ctx.sftp.pauseTask(transferId)
+  )
+  ipcMain.handle(IpcChannels.sftpTaskResume, (_e, transferId: string) =>
+    ctx.sftp.resumeTask(transferId)
+  )
+  ipcMain.handle(IpcChannels.sftpTaskCancel, (_e, transferId: string) => ctx.sftp.cancel(transferId))
+  ipcMain.handle(IpcChannels.sftpTaskRetry, (_e, transferId: string) =>
+    ctx.sftp.retryTask(transferId)
+  )
+  ipcMain.handle(IpcChannels.sftpEditRead, (_e, connectionId: string, path: string) =>
+    ctx.sftp.editRead(connectionId, path)
+  )
+  ipcMain.handle(
+    IpcChannels.sftpEditSave,
+    (_e, connectionId: string, path: string, content: string) =>
+      ctx.sftp.editSave(connectionId, path, content)
+  )
+  ipcMain.handle(IpcChannels.sftpDirSize, (_e, connectionId: string, path: string) =>
+    ctx.sftp.dirSize(connectionId, path)
+  )
+  ipcMain.handle(IpcChannels.localFsList, (_e, dir?: string) => listLocalDir(dir))
 
   // ---- 主机指纹 ----
   ipcMain.handle(IpcChannels.hostKeyList, () => ctx.hostKeys.list())

@@ -50,6 +50,11 @@ class FakeSftp {
   }
   rename(from: string, to: string, cb: (err?: Error | null) => void): void {
     this.renames.push({ from, to })
+    const content = this.remoteContent[from]
+    if (content) {
+      delete this.remoteContent[from]
+      this.remoteContent[to] = content
+    }
     cb()
   }
   createReadStream(path: string): Readable {
@@ -146,7 +151,8 @@ describe('SftpService 集成（fake sftp 通道）', () => {
     emitDone: (ev) => {
       collected.done.push(ev)
       collected.order.push(`done:${ev.transferId}`)
-    }
+    },
+    emitUpdate: () => undefined
   }
 
   beforeEach(() => {
@@ -154,7 +160,8 @@ describe('SftpService 集成（fake sftp 通道）', () => {
     sftp = new FakeSftp()
     conns = new FakeConnections(sftp)
     collected = { start: [], progress: [], done: [], order: [] }
-    service = new SftpService(conns, sink)
+    // 并发 1：保留原「串行队列」用例语义；并发行为在 transferQueue 单测覆盖
+    service = new SftpService(conns, sink, undefined, undefined, async () => 1)
   })
 
   afterEach(() => {
@@ -320,5 +327,71 @@ describe('SftpService 集成（fake sftp 通道）', () => {
     })
     const svc = new SftpService(bad, sink)
     await expect(svc.list('nope', '/')).rejects.toThrow('连接不存在')
+  })
+
+  it('editRead：返回内容与大小，超过 5MB 截断并标记只读', async () => {
+    sftp.remoteContent['/data/small.conf'] = Buffer.from('key=value\n')
+    sftp.statResult['/data/small.conf'] = makeStats(10)
+    const small = await service.editRead('c1', '/data/small.conf')
+    expect(small).toMatchObject({ content: 'key=value\n', truncated: false, readOnly: false })
+
+    sftp.remoteContent['/data/big.log'] = Buffer.alloc(6 * 1024 * 1024, 0x61)
+    sftp.statResult['/data/big.log'] = makeStats(6 * 1024 * 1024)
+    const big = await service.editRead('c1', '/data/big.log')
+    expect(big.truncated).toBe(true)
+    expect(big.readOnly).toBe(true)
+    expect(big.content.length).toBeLessThanOrEqual(5 * 1024 * 1024)
+  })
+
+  it('editSave：先备份原文件，再以临时文件改名原子回写', async () => {
+    sftp.remoteContent['/data/app.conf'] = Buffer.from('old\n')
+    sftp.statResult['/data/app.conf'] = makeStats(4)
+    const result = await service.editSave('c1', '/data/app.conf', 'new content\n')
+    expect(result.backupPath).toMatch(/^\/data\/app\.conf\.bak\.\d{8}-\d{6}$/)
+    expect(sftp.remoteContent[result.backupPath]?.toString()).toBe('old\n')
+    expect(sftp.remoteContent['/data/app.conf']?.toString()).toBe('new content\n')
+    // 临时文件已改名，不残留
+    expect(sftp.remoteContent['/data/.app.conf.tx-tmp']).toBeUndefined()
+    // 回退链：unlink 目标后 rename 临时文件
+    expect(sftp.renames.at(-1)).toEqual({
+      from: '/data/.app.conf.tx-tmp',
+      to: '/data/app.conf'
+    })
+  })
+
+  it('editSave：内容超过 5MB 被拒绝', async () => {
+    sftp.remoteContent['/data/x.txt'] = Buffer.from('x')
+    sftp.statResult['/data/x.txt'] = makeStats(1)
+    await expect(
+      service.editSave('c1', '/data/x.txt', 'a'.repeat(5 * 1024 * 1024 + 1))
+    ).rejects.toThrow(/5MB/)
+  })
+
+  it('dirSize：递归统计大小与数量，不跟随符号链接', async () => {
+    sftp.entries['/proj'] = [
+      { filename: 'a.txt', longname: '-rw-r--r--', attrs: { size: 100, mode: 0o100644, mtime: 1 } },
+      { filename: 'sub', longname: 'drwxr-xr-x', attrs: { size: 0, mode: 0o40755, mtime: 1 } },
+      { filename: 'link', longname: 'lrwxrwxrwx', attrs: { size: 9, mode: 0o120777, mtime: 1 } }
+    ]
+    sftp.entries['/proj/sub'] = [
+      { filename: 'b.bin', longname: '-rw-r--r--', attrs: { size: 250, mode: 0o100644, mtime: 1 } }
+    ]
+    const result = await service.dirSize('c1', '/proj')
+    expect(result).toMatchObject({ bytes: 350, files: 3, dirs: 1, truncated: false })
+  })
+
+  it('dirSize：条目达到上限时标记截断', async () => {
+    const many: FakeEntry[] = []
+    for (let i = 0; i < 20002; i++) {
+      many.push({
+        filename: `f${i}`,
+        longname: '-rw-r--r--',
+        attrs: { size: 1, mode: 0o100644, mtime: 1 }
+      })
+    }
+    sftp.entries['/huge'] = many
+    const result = await service.dirSize('c1', '/huge')
+    expect(result.truncated).toBe(true)
+    expect(result.files).toBe(20000)
   })
 })

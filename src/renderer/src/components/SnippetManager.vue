@@ -232,10 +232,10 @@ async function run(snippet: Snippet): Promise<void> {
         </div>
         <div class="snippet-row-actions">
           <el-button size="small" @click="run(item)">{{ t('snippet.execute') }}</el-button>
-          <el-button text size="small" @click="openEdit(item)">
+          <el-button text size="small" :title="t('common.edit')" @click="openEdit(item)">
             <el-icon><Edit /></el-icon>
           </el-button>
-          <el-button text size="small" @click="remove(item)">
+          <el-button text size="small" :title="t('common.delete')" @click="remove(item)">
             <el-icon><Delete /></el-icon>
           </el-button>
         </div>

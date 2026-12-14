@@ -189,6 +189,7 @@ const mcpConfirmTimeoutMs = ref(120000)
 const mcpConnections = ref<ConnectionWithStatus[]>([])
 const closeButtonAction = ref<'quit' | 'hide'>('hide')
 const transferSizeLimitMB = ref(1024)
+const transferConcurrency = ref(2)
 const aiBaseUrl = ref('')
 const aiModel = ref('')
 const aiKeyInput = ref('')
@@ -279,6 +280,7 @@ function syncLocalRefs(): void {
   mcpConfirmTimeoutMs.value = s.mcpConfirmTimeoutMs
   closeButtonAction.value = s.closeButtonAction
   transferSizeLimitMB.value = s.transferSizeLimitMB
+  transferConcurrency.value = s.transferConcurrency
   syncLocalShellRefs()
 }
 
@@ -843,7 +845,13 @@ onUnmounted(() => {
             <el-button v-if="activeSection === 'theme'" size="small" text @click="restoreDefault">
               {{ t('theme.restoreDefault') }}
             </el-button>
-            <el-button text circle class="close-btn" @click="emit('update:visible', false)">
+            <el-button
+              text
+              circle
+              class="close-btn"
+              :title="t('common.close')"
+              @click="emit('update:visible', false)"
+            >
               <el-icon :size="16"><Close /></el-icon>
             </el-button>
           </div>
@@ -900,6 +908,7 @@ onUnmounted(() => {
                   class="theme-preset"
                   :class="{ active: isPresetActive(p) }"
                   :aria-pressed="isPresetActive(p)"
+                  :title="t('preset.' + p.id)"
                   @click="
                     save({
                       themeColor: p.themeColor,
@@ -932,6 +941,7 @@ onUnmounted(() => {
                     :class="{ active: settings.themeColor === c }"
                     :style="{ background: c }"
                     :aria-label="c"
+                    :title="c"
                     @click="save({ themeColor: c })"
                   />
                   <el-color-picker
@@ -955,6 +965,7 @@ onUnmounted(() => {
                     :class="{ active: settings.backgroundColor === c }"
                     :style="{ background: c }"
                     :aria-label="c"
+                    :title="c"
                     @click="save({ backgroundColor: c, themeMode: modeForColor(c) })"
                   />
                   <el-color-picker
@@ -978,6 +989,7 @@ onUnmounted(() => {
                     :class="{ active: settings.navColor === c }"
                     :style="{ background: c }"
                     :aria-label="c"
+                    :title="c"
                     @click="save({ navColor: c })"
                   />
                   <el-color-picker
@@ -1674,6 +1686,21 @@ onUnmounted(() => {
                   size="small"
                   style="width: 140px"
                   @change="save({ transferSizeLimitMB })"
+                />
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('transfer.concurrency') }}</div>
+                  <div class="setting-desc">{{ t('transfer.concurrencyDesc') }}</div>
+                </div>
+                <el-input-number
+                  v-model="transferConcurrency"
+                  :min="1"
+                  :max="4"
+                  :step="1"
+                  size="small"
+                  style="width: 140px"
+                  @change="save({ transferConcurrency })"
                 />
               </div>
             </SettingsGroup>

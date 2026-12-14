@@ -35,6 +35,7 @@ const SETTINGS: Settings = {
   aiModel: 'gpt-4o-mini',
   commandApprovalMode: 'auto',
   transferSizeLimitMB: 1024,
+  transferConcurrency: 2,
   localShell: { shell: '', args: [], cwd: '', env: {} }
 }
 

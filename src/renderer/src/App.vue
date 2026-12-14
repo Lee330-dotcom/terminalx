@@ -93,6 +93,8 @@ async function refreshConnections(): Promise<void> {
   }
 }
 const sftpWidth = ref(320)
+/** 文件工作区双栏模式：宽度上限放宽，切双栏时自动扩宽 */
+const sftpDualPane = ref(false)
 let resizingSftp = false
 const aiWidth = ref(380)
 let resizingAi = false
@@ -125,7 +127,13 @@ function startSftpResize(event: MouseEvent): void {
 }
 
 function resizeSftp(event: MouseEvent): void {
-  if (resizingSftp) sftpWidth.value = Math.min(560, Math.max(240, event.clientX))
+  const max = sftpDualPane.value ? 900 : 560
+  if (resizingSftp) sftpWidth.value = Math.min(max, Math.max(240, event.clientX))
+}
+
+function onSftpDualPaneChange(dual: boolean): void {
+  sftpDualPane.value = dual
+  if (dual && sftpWidth.value < 600) sftpWidth.value = 600
 }
 
 function stopSftpResize(): void {
@@ -478,6 +486,7 @@ onUnmounted(() => {
             <button
               class="view-switch"
               :class="{ active: workspaceStore.tabs.length === 0 || connectionCenterVisible }"
+              :title="t('app.viewConnections')"
               @click="connectionCenterVisible = true"
             >
               <el-icon><Connection /></el-icon> {{ t('app.viewConnections') }}
@@ -486,6 +495,7 @@ onUnmounted(() => {
               class="view-switch"
               :class="{ active: workspaceStore.tabs.length > 0 && !connectionCenterVisible }"
               :disabled="workspaceStore.tabs.length === 0"
+              :title="t('app.viewSessions')"
               @click="connectionCenterVisible = false"
             >
               <el-icon><Monitor /></el-icon> {{ t('app.viewSessions') }}
@@ -535,14 +545,16 @@ onUnmounted(() => {
               <span class="ai-entry-label">AI</span>
             </el-button>
           </el-tooltip>
-          <el-button
-            class="gear-btn settings-entry-btn"
-            text
-            circle
-            @click="settingsVisible = true"
-          >
-            <el-icon :size="16"><Setting /></el-icon>
-          </el-button>
+          <el-tooltip :content="t('settings.title')" placement="bottom">
+            <el-button
+              class="gear-btn settings-entry-btn"
+              text
+              circle
+              @click="settingsVisible = true"
+            >
+              <el-icon :size="16"><Setting /></el-icon>
+            </el-button>
+          </el-tooltip>
         </div>
       </header>
 
@@ -601,10 +613,19 @@ onUnmounted(() => {
             <div class="sub-tab-bar">
               <span class="sub-tab active">
                 {{ t('app.fileWorkspace') }}
-                <span class="sub-tab-close" @click.stop="sftpVisible = false">×</span>
+                <span
+                  class="sub-tab-close"
+                  :title="t('common.close')"
+                  @click.stop="sftpVisible = false"
+                  >×</span
+                >
               </span>
             </div>
-            <SftpPanel :key="activeConnectionId" :connection-id="activeConnectionId" />
+            <SftpPanel
+              :key="activeConnectionId"
+              :connection-id="activeConnectionId"
+              @dual-pane-change="onSftpDualPaneChange"
+            />
           </template>
         </div>
         <div v-show="sftpWorkspaceVisible" class="sftp-resizer" @mousedown="startSftpResize" />
@@ -662,7 +683,12 @@ onUnmounted(() => {
                 <span v-if="workspaceStore.tabPanes(tab.id).length > 1" class="tab-pane-count">
                   {{ workspaceStore.tabPanes(tab.id).length }}
                 </span>
-                <span class="tab-close" @click.stop="workspaceStore.closeTab(tab.id)">×</span>
+                <span
+                  class="tab-close"
+                  :title="t('common.close')"
+                  @click.stop="workspaceStore.closeTab(tab.id)"
+                  >×</span
+                >
               </div>
               <button class="tab-add" :title="t('ws.newTab')" @click="newTab">
                 <el-icon><Plus /></el-icon>

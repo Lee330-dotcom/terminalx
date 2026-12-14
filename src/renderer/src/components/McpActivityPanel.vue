@@ -126,7 +126,14 @@ async function onDrawerOpen(): Promise<void> {
           <h3 class="panel-title">{{ t('mcpActivity.title') }}</h3>
           <p class="panel-sub">{{ t('mcpActivity.subtitle') }}</p>
         </div>
-        <button class="panel-close" :aria-label="t('common.cancel')" @click="close">×</button>
+        <button
+          class="panel-close"
+          :aria-label="t('common.cancel')"
+          :title="t('common.close')"
+          @click="close"
+        >
+          ×
+        </button>
       </header>
 
       <div v-if="!store.mcpEnabled" class="offline-box">

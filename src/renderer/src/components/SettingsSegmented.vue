@@ -23,6 +23,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
       class="settings-segment"
       :class="{ active: modelValue === option.value }"
       :aria-checked="modelValue === option.value"
+      :title="option.label"
       @click="emit('update:modelValue', option.value)"
     >
       {{ option.label }}
@@ -50,7 +51,10 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+  transition:
+    color 140ms ease,
+    background 140ms ease,
+    box-shadow 140ms ease;
 }
 .settings-segment:hover:not(.active) {
   color: var(--tx-text);

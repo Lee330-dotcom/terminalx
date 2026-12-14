@@ -106,6 +106,29 @@ describe('外观模式迁移', () => {
   })
 })
 
+describe('传输并发设置', () => {
+  it('默认并发数为 2', async () => {
+    const s = await store.get()
+    expect(s.transferConcurrency).toBe(2)
+  })
+
+  it('update 把并发数钳制到 1–4，非法值回落 2', async () => {
+    expect((await store.update({ transferConcurrency: 0 })).transferConcurrency).toBe(1)
+    expect((await store.update({ transferConcurrency: 9 })).transferConcurrency).toBe(4)
+    expect(
+      (await store.update({ transferConcurrency: 'three' as never })).transferConcurrency
+    ).toBe(2)
+    expect((await store.update({ transferConcurrency: 3.4 })).transferConcurrency).toBe(3)
+  })
+
+  it('旧配置缺字段时补默认值并持久化', async () => {
+    const legacyDir = await fs.mkdtemp(join(tmpdir(), 'terminalx-settings-'))
+    await fs.writeFile(join(legacyDir, 'settings.json'), JSON.stringify({ mcpPort: 9999 }), 'utf8')
+    const s = await new SettingsStore(join(legacyDir, 'settings.json')).get()
+    expect(s.transferConcurrency).toBe(2)
+  })
+})
+
 describe('终端外观设置', () => {
   it('默认值：13px / 行高 1.2 / 方块光标 / 闪烁', async () => {
     const s = await store.get()

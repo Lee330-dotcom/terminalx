@@ -1,55 +1,49 @@
 import { randomUUID } from 'crypto'
-import { createReadStream, createWriteStream, statSync, unlink } from 'fs'
 import { posix } from 'path'
 import { StringDecoder } from 'string_decoder'
 import { SFTPWrapper } from 'ssh2'
 import {
+  SftpDirSizeResult,
+  SftpEditContent,
+  SftpEditSaveResult,
   SftpEntry,
   SftpListResult,
   SftpSearchEvent,
+  SftpTaskInfo,
   TransferDoneEvent,
   TransferProgressEvent,
   TransferResult,
-  TransferStartEvent
+  TransferStartEvent,
+  TransferUpdateEvent
 } from '@shared/types'
 import { ClientHandle, ConnectionManager } from './connectionManager'
 import { FindOutputParser } from './findOutput'
 import { buildFindCommand, isValidSearchKeyword, MAX_FIND_LINES } from './searchCommand'
 import { searchEntriesByName } from './sftpSearch'
+import { TransferQueue } from './transferQueue'
+
+export { describeSizeLimitError, formatBytes } from './transferQueue'
 
 const MAX_READ_TEXT_BYTES = 1024 * 1024
+/** 内置编辑器读取上限：5MB，超出只读 */
+const MAX_EDIT_BYTES = 5 * 1024 * 1024
+/** 目录大小统计的条目上限（文件 + 目录 + 链接） */
+const DIR_SIZE_MAX_ENTRIES = 20000
 /** 未注入上限设置时的兜底上限：1024 MB */
 export const DEFAULT_MAX_TRANSFER_BYTES = 1024 * 1024 * 1024
-const PROGRESS_INTERVAL_MS = 100
 
 /** 提供当前生效的单文件传输上限（字节）。 */
 export type TransferLimitProvider = () => Promise<number>
-
-/** 把字节数格式化成便于阅读的体积文本。 */
-export function formatBytes(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let value = bytes
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit += 1
-  }
-  const rounded = unit === 0 ? Math.round(value) : Math.round(value * 100) / 100
-  return `${rounded} ${units[unit]}`
-}
-
-/**
- * 超过上限时的失败原因：同时给出文件实际大小与当前上限，用户能直接判断怎么改。
- */
-export function describeSizeLimitError(total: number, limit: number): string {
-  return `文件 ${formatBytes(total)} 超过传输上限 ${formatBytes(limit)}，可在「设置 → 文件传输」中调整上限`
-}
+/** 提供当前生效的传输队列并发数（1–4）。 */
+export type TransferConcurrencyProvider = () => Promise<number>
 
 export interface TransferEventSink {
   /** 传输入队时同步广播：渲染进程据此先建条目，再收到进度/完成事件。 */
   emitStart(ev: TransferStartEvent): void
   emitProgress(ev: TransferProgressEvent): void
   emitDone(ev: TransferDoneEvent): void
+  /** 任务状态变化（排队 / 暂停 / 继续等）。 */
+  emitUpdate(ev: TransferUpdateEvent): void
 }
 
 /** 文件名搜索结果的事件出口 */
@@ -84,34 +78,12 @@ export function joinRemotePath(dir: string, name: string): string {
   return posix.join(normalizeRemotePath(dir), name)
 }
 
-/** 取消传输后尽力删除残留的部分文件（上传删远端、下载删本地）。 */
-function cleanupPartial(sftp: SFTPWrapper, t: QueuedTransfer): void {
-  if (t.direction === 'upload') {
-    sftp.unlink(t.remotePath, () => {})
-  } else {
-    unlink(t.localPath, () => {})
-  }
-}
-
-interface QueuedTransfer {
-  id: string
-  connectionId: string
-  direction: 'upload' | 'download'
-  localPath: string
-  remotePath: string
-  cancelRequested: boolean
-  streams: { destroy(): void }[]
-}
-
 /**
- * SFTP 服务：复用连接池开 sftp 通道做列表/增删改/预览，
- * 上传下载走全局串行队列（后台执行），支持取消与进度事件。
+ * SFTP 服务：复用连接池开 sftp 通道做列表/增删改/预览/编辑，
+ * 上传下载走主进程并发队列（TransferQueue），支持暂停/继续/取消/重试与断点续传。
  */
 export class SftpService {
-  private queue: QueuedTransfer[] = []
-  private active: QueuedTransfer | null = null
-  private transfers = new Map<string, QueuedTransfer>()
-  private waiters = new Map<string, (r: TransferResult) => void>()
+  private readonly transferQueue: TransferQueue
   /** 进行中的文件名搜索：searchId -> 取消标记 */
   private searches = new Map<string, SearchState>()
   /** 每个连接当前生效的搜索：connectionId -> searchId。
@@ -123,8 +95,23 @@ export class SftpService {
     private readonly sink: TransferEventSink,
     private readonly searchSink?: SearchEventSink,
     /** 单文件传输上限（字节）；未提供时使用默认上限 */
-    private readonly limitProvider?: TransferLimitProvider
-  ) {}
+    private readonly limitProvider?: TransferLimitProvider,
+    /** 传输队列并发数（1–4）；未提供时默认 2 */
+    private readonly concurrencyProvider?: TransferConcurrencyProvider
+  ) {
+    this.transferQueue = new TransferQueue({
+      openSftp: (connectionId) => this.openSftp(connectionId),
+      resolveLimit: () => this.resolveLimit(),
+      resolveConcurrency: async () =>
+        this.concurrencyProvider ? this.concurrencyProvider() : 2,
+      events: {
+        emitStart: (ev) => this.sink.emitStart(ev),
+        emitProgress: (ev) => this.sink.emitProgress(ev),
+        emitDone: (ev) => this.sink.emitDone(ev),
+        emitUpdate: (ev) => this.sink.emitUpdate(ev)
+      }
+    })
+  }
 
   /** 当前生效的单文件传输上限（字节）；读取失败时回落到默认值。 */
   private async resolveLimit(): Promise<number> {
@@ -571,8 +558,7 @@ export class SftpService {
   }
 
   upload(connectionId: string, localPath: string, remotePath: string): string {
-    return this.enqueue({
-      id: randomUUID(),
+    return this.transferQueue.enqueue({
       connectionId,
       direction: 'upload',
       localPath,
@@ -581,8 +567,7 @@ export class SftpService {
   }
 
   download(connectionId: string, remotePath: string, localPath: string): string {
-    return this.enqueue({
-      id: randomUUID(),
+    return this.transferQueue.enqueue({
       connectionId,
       direction: 'download',
       localPath,
@@ -596,7 +581,7 @@ export class SftpService {
     localPath: string,
     remotePath: string
   ): Promise<TransferResult> {
-    return this.waitForTransfer(this.upload(connectionId, localPath, remotePath))
+    return this.transferQueue.waitFor(this.upload(connectionId, localPath, remotePath))
   }
 
   async downloadAndWait(
@@ -604,155 +589,244 @@ export class SftpService {
     remotePath: string,
     localPath: string
   ): Promise<TransferResult> {
-    return this.waitForTransfer(this.download(connectionId, remotePath, localPath))
+    return this.transferQueue.waitFor(this.download(connectionId, remotePath, localPath))
   }
 
-  private waitForTransfer(id: string): Promise<TransferResult> {
-    return new Promise((resolvePromise) => this.waiters.set(id, resolvePromise))
-  }
-
+  /** 兼容旧调用：取消任务（含 `.part` 清理）。 */
   cancel(transferId: string): void {
-    const transfer = this.transfers.get(transferId)
-    if (!transfer) return
-    if (transfer === this.active) {
-      transfer.cancelRequested = true
-      for (const s of transfer.streams) s.destroy()
-    } else {
-      this.queue = this.queue.filter((t) => t.id !== transferId)
-      this.transfers.delete(transferId)
-      this.sink.emitDone({ transferId, ok: false, error: '已取消' })
-      const waiter = this.waiters.get(transferId)
-      this.waiters.delete(transferId)
-      waiter?.({ ok: false, message: '已取消', bytesTransferred: 0 })
-    }
+    this.transferQueue.cancel(transferId)
   }
 
-  private enqueue(t: Omit<QueuedTransfer, 'cancelRequested' | 'streams'>): string {
-    const transfer: QueuedTransfer = { ...t, cancelRequested: false, streams: [] }
-    this.transfers.set(transfer.id, transfer)
-    this.queue.push(transfer)
-    // 先广播 start，再开始跑：保证渲染进程先建好条目再收到进度/完成事件
-    this.sink.emitStart({
-      transferId: transfer.id,
-      direction: transfer.direction,
-      remotePath: transfer.remotePath,
-      localPath: transfer.localPath,
-      startedAt: Date.now()
-    })
-    void this.pump()
-    return transfer.id
+  /** 队列快照，供渲染层对账（排队 / 暂停 / 失败任务等）。 */
+  queueList(): SftpTaskInfo[] {
+    return this.transferQueue.list()
   }
 
-  private async pump(): Promise<void> {
-    if (this.active || this.queue.length === 0) return
-    const transfer = this.queue.shift() as QueuedTransfer
-    this.active = transfer
-    let result: TransferResult
+  pauseTask(transferId: string): boolean {
+    return this.transferQueue.pause(transferId)
+  }
+
+  resumeTask(transferId: string): boolean {
+    return this.transferQueue.resume(transferId)
+  }
+
+  retryTask(transferId: string): boolean {
+    return this.transferQueue.retry(transferId)
+  }
+
+  /** 读取远程文本文件用于内置编辑；超过 5MB 截断并标记只读。 */
+  async editRead(connectionId: string, path: string): Promise<SftpEditContent> {
+    const remotePath = normalizeRemotePath(path)
+    const { sftp, release } = await this.openSftp(connectionId)
     try {
-      result = await this.runTransfer(transfer)
-    } catch (err) {
-      result = {
-        ok: false,
-        message: err instanceof Error ? err.message : String(err),
-        bytesTransferred: 0
+      const attrs = await statRemote(sftp, remotePath)
+      const truncated = attrs.size > MAX_EDIT_BYTES
+      const buffer = await readStreamLimited(sftp, remotePath, MAX_EDIT_BYTES)
+      return {
+        path: remotePath,
+        content: buffer.toString('utf8'),
+        truncated,
+        size: attrs.size,
+        readOnly: truncated
       }
-    }
-    this.sink.emitDone({
-      transferId: transfer.id,
-      ok: result.ok,
-      error: result.ok ? undefined : result.message
-    })
-    this.transfers.delete(transfer.id)
-    this.active = null
-    const waiter = this.waiters.get(transfer.id)
-    this.waiters.delete(transfer.id)
-    waiter?.(result)
-    void this.pump()
-  }
-
-  private async runTransfer(t: QueuedTransfer): Promise<TransferResult> {
-    const { sftp, release } = await this.openSftp(t.connectionId)
-    const limit = await this.resolveLimit()
-    let bytesTransferred = 0
-    try {
-      return await new Promise<TransferResult>((resolvePromise) => {
-        let finished = false
-        let lastEmit = 0
-        const emitProgress = (n: number, total: number): void => {
-          bytesTransferred = n
-          const now = Date.now()
-          if (now - lastEmit >= PROGRESS_INTERVAL_MS || n === total) {
-            lastEmit = now
-            this.sink.emitProgress({
-              transferId: t.id,
-              direction: t.direction,
-              remotePath: t.remotePath,
-              localPath: t.localPath,
-              transferred: n,
-              total
-            })
-          }
-        }
-        const finish = (ok: boolean, message: string): void => {
-          if (finished) return
-          finished = true
-          if (t.cancelRequested) {
-            void cleanupPartial(sftp, t)
-            resolvePromise({ ok: false, message: '已取消', bytesTransferred })
-            return
-          }
-          resolvePromise({ ok, message, bytesTransferred })
-        }
-        const fail = (err: Error): void => {
-          finish(false, err.message)
-        }
-
-        if (t.direction === 'upload') {
-          const total = statSync(t.localPath).size
-          if (total > limit) {
-            finish(false, describeSizeLimitError(total, limit))
-            return
-          }
-          const rs = createReadStream(t.localPath)
-          const ws = sftp.createWriteStream(t.remotePath)
-          t.streams = [rs, ws]
-          let sent = 0
-          rs.on('data', (chunk: Buffer | string) => {
-            sent += typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.length
-            emitProgress(sent, total)
-          })
-          rs.on('error', fail)
-          ws.on('error', fail)
-          ws.on('close', () => finish(true, '上传完成'))
-          rs.pipe(ws)
-        } else {
-          sftp.stat(t.remotePath, (statErr, attrs) => {
-            if (statErr) {
-              finish(false, statErr.message)
-              return
-            }
-            const total = attrs.size
-            if (total > limit) {
-              finish(false, describeSizeLimitError(total, limit))
-              return
-            }
-            const rs = sftp.createReadStream(t.remotePath)
-            const ws = createWriteStream(t.localPath)
-            t.streams = [rs, ws]
-            let got = 0
-            rs.on('data', (chunk: Buffer | string) => {
-              got += typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.length
-              emitProgress(got, total)
-            })
-            rs.on('error', fail)
-            ws.on('error', fail)
-            ws.on('close', () => finish(true, '下载完成'))
-            rs.pipe(ws)
-          })
-        }
-      })
     } finally {
       release()
     }
   }
+
+  /**
+   * 保存远程文本文件：先生成 `<文件名>.bak.<时间戳>` 备份，
+   * 再以同目录临时文件 + rename 原子回写；服务端不支持 POSIX rename 时
+   * 退化为 unlink + rename。
+   */
+  async editSave(
+    connectionId: string,
+    path: string,
+    content: string
+  ): Promise<SftpEditSaveResult> {
+    const remotePath = normalizeRemotePath(path)
+    const buf = Buffer.from(content, 'utf8')
+    if (buf.length > MAX_EDIT_BYTES) {
+      throw new Error('内容超过 5MB，已拒绝保存')
+    }
+    const { sftp, release } = await this.openSftp(connectionId)
+    try {
+      // 先确认原文件存在再备份，避免把新内容写到不存在的目标
+      await statRemote(sftp, remotePath)
+      const backupPath = `${remotePath}.bak.${formatBackupStamp(new Date())}`
+      await copyRemote(sftp, remotePath, backupPath)
+      const dir = posix.dirname(remotePath)
+      const base = posix.basename(remotePath)
+      const tmpPath = `${dir}/.${base}.tx-tmp`
+      await writeRemote(sftp, tmpPath, buf)
+      const posixRenamed = await extRenamePosix(sftp, tmpPath, remotePath)
+      if (!posixRenamed) {
+        await unlinkQuiet(sftp, remotePath)
+        await renameRemote(sftp, tmpPath, remotePath)
+      }
+      return { backupPath, bytes: buf.length }
+    } finally {
+      release()
+    }
+  }
+
+  /**
+   * 递归统计远程目录大小：不跟随符号链接，条目数达到上限即停止并标记截断。
+   */
+  async dirSize(connectionId: string, path: string): Promise<SftpDirSizeResult> {
+    const remotePath = normalizeRemotePath(path)
+    const { sftp, release } = await this.openSftp(connectionId)
+    let bytes = 0
+    let files = 0
+    let dirs = 0
+    let scanned = 0
+    let truncated = false
+    try {
+      const stack: string[] = [remotePath]
+      while (stack.length > 0 && !truncated) {
+        const dir = stack.pop() as string
+        let entries: SftpEntry[]
+        try {
+          entries = await this.readdir(sftp, dir)
+        } catch {
+          // 无权限的子目录跳过，统计继续
+          continue
+        }
+        for (const entry of entries) {
+          scanned += 1
+          if (scanned > DIR_SIZE_MAX_ENTRIES) {
+            truncated = true
+            break
+          }
+          const isLink = (entry.mode & 0o170000) === 0o120000
+          if (isLink) {
+            files += 1
+          } else if (entry.isDirectory) {
+            dirs += 1
+            stack.push(entry.path)
+          } else {
+            files += 1
+            bytes += entry.size
+          }
+        }
+      }
+      return { path: remotePath, bytes, files, dirs, truncated }
+    } finally {
+      release()
+    }
+  }
+}
+
+/** 生成备份文件时间戳：YYYYMMDD-HHmmss。 */
+function formatBackupStamp(d: Date): string {
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(
+    d.getMinutes()
+  )}${pad(d.getSeconds())}`
+}
+
+/** 远端 stat；不存在时抛错。 */
+function statRemote(sftp: SFTPWrapper, path: string): Promise<{ size: number }> {
+  return new Promise((resolvePromise, reject) => {
+    sftp.stat(path, (err, attrs) => {
+      if (err) {
+        reject(err)
+        return
+      }
+      resolvePromise({ size: attrs.size })
+    })
+  })
+}
+
+/** 从远端流式读取最多 maxBytes，超出截断。 */
+function readStreamLimited(
+  sftp: SFTPWrapper,
+  path: string,
+  maxBytes: number
+): Promise<Buffer> {
+  return new Promise((resolvePromise, reject) => {
+    const stream = sftp.createReadStream(path)
+    const chunks: Buffer[] = []
+    let size = 0
+    let truncated = false
+    const build = (): Buffer => Buffer.concat(chunks)
+    stream.on('data', (chunk: Buffer | string) => {
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
+      size += buf.length
+      if (size > maxBytes) {
+        truncated = true
+        stream.destroy()
+        return
+      }
+      chunks.push(buf)
+    })
+    stream.on('error', (err) => {
+      if (truncated) resolvePromise(build())
+      else reject(err)
+    })
+    stream.on('end', () => resolvePromise(build()))
+    stream.on('close', () => resolvePromise(build()))
+  })
+}
+
+/** 远端流式拷贝（备份用）：读 src 写 dst。 */
+function copyRemote(sftp: SFTPWrapper, src: string, dst: string): Promise<void> {
+  return new Promise((resolvePromise, reject) => {
+    const rs = sftp.createReadStream(src)
+    const ws = sftp.createWriteStream(dst)
+    let settled = false
+    const fail = (err: Error): void => {
+      if (settled) return
+      settled = true
+      reject(err)
+    }
+    rs.on('error', fail)
+    ws.on('error', fail)
+    ws.on('close', () => {
+      if (settled) return
+      settled = true
+      resolvePromise()
+    })
+    rs.pipe(ws)
+  })
+}
+
+/** 把内容写入远端新文件。 */
+function writeRemote(sftp: SFTPWrapper, path: string, data: Buffer): Promise<void> {
+  return new Promise((resolvePromise, reject) => {
+    const ws = sftp.createWriteStream(path)
+    ws.on('error', reject)
+    ws.on('close', () => resolvePromise())
+    ws.end(data)
+  })
+}
+
+/** 优先使用 OpenSSH 的 POSIX rename（原子覆盖）；不支持时返回 false。 */
+function extRenamePosix(sftp: SFTPWrapper, from: string, to: string): Promise<boolean> {
+  return new Promise((resolvePromise) => {
+    const ext = (
+      sftp as SFTPWrapper & {
+        ext_openssh_rename?: (f: string, t: string, cb: (err: Error | null) => void) => void
+      }
+    ).ext_openssh_rename
+    if (typeof ext !== 'function') {
+      resolvePromise(false)
+      return
+    }
+    ext.call(sftp, from, to, (err) => resolvePromise(!err))
+  })
+}
+
+/** unlink，忽略错误（目标可能不存在）。 */
+function unlinkQuiet(sftp: SFTPWrapper, path: string): Promise<void> {
+  return new Promise((resolvePromise) => {
+    sftp.unlink(path, () => resolvePromise())
+  })
+}
+
+/** 删除目标（若存在）后改名。 */
+function renameRemote(sftp: SFTPWrapper, from: string, to: string): Promise<void> {
+  return new Promise((resolvePromise, reject) => {
+    sftp.rename(from, to, (err) => (err ? reject(err) : resolvePromise()))
+  })
 }

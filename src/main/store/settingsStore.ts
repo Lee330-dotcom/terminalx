@@ -18,6 +18,9 @@ const DEFAULT_NAV = '#151515'
 export const DEFAULT_TRANSFER_SIZE_LIMIT_MB = 1024
 /** 单文件传输上限允许范围（MB） */
 export const TRANSFER_SIZE_LIMIT_RANGE = { min: 100, max: 8192 } as const
+/** 传输队列并发数默认值与允许范围 */
+export const DEFAULT_TRANSFER_CONCURRENCY = 2
+export const TRANSFER_CONCURRENCY_RANGE = { min: 1, max: 4 } as const
 /** MCP 写命令执行确认的超时默认值：120 秒 */
 export const DEFAULT_MCP_CONFIRM_TIMEOUT_MS = 120_000
 /** 确认超时允许范围（毫秒） */
@@ -98,6 +101,15 @@ export function normalizeMcpConfirmTimeoutMs(value: unknown): number {
   return rounded
 }
 
+/** 传输并发数钳制到 1–4；非法值回落默认 2。 */
+export function normalizeTransferConcurrency(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_TRANSFER_CONCURRENCY
+  const rounded = Math.round(value)
+  if (rounded < TRANSFER_CONCURRENCY_RANGE.min) return TRANSFER_CONCURRENCY_RANGE.min
+  if (rounded > TRANSFER_CONCURRENCY_RANGE.max) return TRANSFER_CONCURRENCY_RANGE.max
+  return rounded
+}
+
 /** 本地终端配置的默认值：shell 留空表示按平台自动选择。 */
 export function defaultLocalShellConfig(): LocalShellConfig {
   return { shell: '', args: [], cwd: '', env: {} }
@@ -165,6 +177,7 @@ function defaultSettings(): Settings {
     aiModel: '',
     commandApprovalMode: DEFAULT_COMMAND_APPROVAL_MODE,
     transferSizeLimitMB: DEFAULT_TRANSFER_SIZE_LIMIT_MB,
+    transferConcurrency: DEFAULT_TRANSFER_CONCURRENCY,
     localShell: defaultLocalShellConfig()
   }
 }
@@ -213,6 +226,9 @@ export class SettingsStore {
         transferSizeLimitMB: normalizeTransferSizeLimitMB(
           parsed.transferSizeLimitMB ?? defaults.transferSizeLimitMB
         ),
+        transferConcurrency: normalizeTransferConcurrency(
+          parsed.transferConcurrency ?? defaults.transferConcurrency
+        ),
         mcpConfirmTimeoutMs: normalizeMcpConfirmTimeoutMs(
           parsed.mcpConfirmTimeoutMs ?? defaults.mcpConfirmTimeoutMs
         ),
@@ -253,6 +269,9 @@ export class SettingsStore {
     const next: Settings = { ...current, ...patch, mcpToken: current.mcpToken }
     if (patch.transferSizeLimitMB !== undefined) {
       next.transferSizeLimitMB = normalizeTransferSizeLimitMB(patch.transferSizeLimitMB)
+    }
+    if (patch.transferConcurrency !== undefined) {
+      next.transferConcurrency = normalizeTransferConcurrency(patch.transferConcurrency)
     }
     if (patch.mcpConfirmTimeoutMs !== undefined) {
       next.mcpConfirmTimeoutMs = normalizeMcpConfirmTimeoutMs(patch.mcpConfirmTimeoutMs)
@@ -300,6 +319,9 @@ export class SettingsStore {
       uiSkin: normalizeUiSkin(parsed.uiSkin),
       transferSizeLimitMB: normalizeTransferSizeLimitMB(
         parsed.transferSizeLimitMB ?? current.transferSizeLimitMB
+      ),
+      transferConcurrency: normalizeTransferConcurrency(
+        parsed.transferConcurrency ?? current.transferConcurrency
       ),
       mcpConfirmTimeoutMs: normalizeMcpConfirmTimeoutMs(
         parsed.mcpConfirmTimeoutMs ?? current.mcpConfirmTimeoutMs

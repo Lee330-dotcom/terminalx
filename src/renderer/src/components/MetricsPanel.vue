@@ -77,7 +77,14 @@ function retry(): void {
         <el-icon><Odometer /></el-icon>
         <span>{{ t('metrics.title') }}</span>
       </div>
-      <button class="panel-close" :aria-label="t('common.cancel')" @click="emit('close')">×</button>
+      <button
+        class="panel-close"
+        :aria-label="t('common.cancel')"
+        :title="t('common.close')"
+        @click="emit('close')"
+      >
+        ×
+      </button>
     </header>
 
     <div class="metrics-toolbar">
