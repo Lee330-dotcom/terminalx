@@ -639,7 +639,7 @@ watch(
   >
     <!-- Toolbar -->
     <div class="sftp-toolbar">
-      <button class="tool-btn active" title="树形视图">
+      <button class="tool-btn active" :title="t('sftp.treeView')">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
           <rect x="1" y="1" width="5" height="4" rx="1" />
           <rect x="1" y="7" width="5" height="4" rx="1" />
@@ -650,7 +650,7 @@ watch(
           <rect x="8" y="13" width="7" height="2" rx="0.5" />
         </svg>
       </button>
-      <button class="tool-btn" title="列表视图">
+      <button class="tool-btn" :title="t('sftp.listView')">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
           <rect x="1" y="2" width="14" height="2" rx="0.5" />
           <rect x="1" y="6" width="14" height="2" rx="0.5" />
@@ -659,7 +659,7 @@ watch(
         </svg>
       </button>
       <div class="toolbar-sep" />
-      <button class="tool-btn" title="上传" @click.stop="uploadFiles">
+      <button class="tool-btn" :title="t('sftp.upload')" @click.stop="uploadFiles">
         <svg
           width="16"
           height="16"
@@ -672,7 +672,7 @@ watch(
           <path d="M2 12v2h12v-2" />
         </svg>
       </button>
-      <button class="tool-btn" title="新建文件夹" @click.stop="doCreateFolder">
+      <button class="tool-btn" :title="t('sftp.newFolder')" @click.stop="doCreateFolder">
         <svg
           width="16"
           height="16"

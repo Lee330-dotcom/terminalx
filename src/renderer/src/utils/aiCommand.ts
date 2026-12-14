@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 export type CommandRisk = 'low' | 'medium' | 'high' | 'unknown'
 
 export interface LocalRisk {
@@ -28,54 +30,62 @@ const RISK_LABELS: Record<string, CommandRisk> = {
 interface RiskRule {
   pattern: RegExp
   level: LocalRisk['level']
-  reason: string
+  reasonKey: string
 }
 
 const RISK_RULES: RiskRule[] = [
   {
     pattern: /\brm\s+-[a-zA-Z]*r[a-zA-Z]*f|\brm\s+-[a-zA-Z]*f[a-zA-Z]*r/,
     level: 'medium',
-    reason: '递归强制删除'
+    reasonKey: 'ai.rule.rmRf'
   },
   {
     pattern: /\brm\s+-[a-zA-Z]*[rf][a-zA-Z]*\s+(\/|\/\*|~|\$HOME)\s*$/,
     level: 'high',
-    reason: '删除根目录或家目录'
+    reasonKey: 'ai.rule.rmRoot'
   },
-  { pattern: /\bmkfs(\.\w+)?\b|\bwipefs\b/, level: 'high', reason: '格式化文件系统' },
-  { pattern: /\bdd\b[^\n]*\bof=\/dev\//, level: 'high', reason: '直接写入块设备' },
+  { pattern: /\bmkfs(\.\w+)?\b|\bwipefs\b/, level: 'high', reasonKey: 'ai.rule.mkfs' },
+  { pattern: /\bdd\b[^\n]*\bof=\/dev\//, level: 'high', reasonKey: 'ai.rule.dd' },
   {
     pattern: /\b(shutdown|reboot|halt|poweroff)\b|\binit\s+0\b/,
     level: 'high',
-    reason: '关机或重启'
+    reasonKey: 'ai.rule.shutdown'
   },
   {
     pattern: /\bchmod\s+(-[a-zA-Z]+\s+)*777\s+\/|\bchmod\s+-R\s+777/,
     level: 'medium',
-    reason: '开放全局写权限'
+    reasonKey: 'ai.rule.chmod777'
   },
-  { pattern: /\bchown\s+-R\s+\S+\s+\/(\s|$)/, level: 'high', reason: '递归修改根目录属主' },
+  { pattern: /\bchown\s+-R\s+\S+\s+\/(\s|$)/, level: 'high', reasonKey: 'ai.rule.chownRoot' },
   {
     pattern: /\bDROP\s+(TABLE|DATABASE)\b|\bTRUNCATE\s+TABLE\b/i,
     level: 'high',
-    reason: '破坏性数据库语句'
+    reasonKey: 'ai.rule.sqlDrop'
   },
-  { pattern: /\bDELETE\s+FROM\b(?![^;]*\bWHERE\b)/i, level: 'high', reason: '无条件删除数据' },
-  { pattern: /:\(\)\s*\{[^}]*\};\s*:/, level: 'high', reason: 'Fork 炸弹' },
+  {
+    pattern: /\bDELETE\s+FROM\b(?![^;]*\bWHERE\b)/i,
+    level: 'high',
+    reasonKey: 'ai.rule.sqlDelete'
+  },
+  { pattern: /:\(\)\s*\{[^}]*\};\s*:/, level: 'high', reasonKey: 'ai.rule.forkBomb' },
   {
     pattern: /\biptables\s+-F\b|\bnft\s+flush\s+ruleset\b/,
     level: 'high',
-    reason: '清空防火墙规则'
+    reasonKey: 'ai.rule.firewallFlush'
   },
-  { pattern: />\s*\/dev\/sd[a-z]/, level: 'high', reason: '覆盖磁盘设备' },
-  { pattern: /\bkill\s+-9\s+1\b/, level: 'high', reason: '杀死 init 进程' },
+  { pattern: />\s*\/dev\/sd[a-z]/, level: 'high', reasonKey: 'ai.rule.overwriteDisk' },
+  { pattern: /\bkill\s+-9\s+1\b/, level: 'high', reasonKey: 'ai.rule.killInit' },
   {
     pattern: /\b(curl|wget)\b[^\n]*\|\s*(ba|z)?sh\b/,
     level: 'high',
-    reason: '下载内容直接交给 shell 执行'
+    reasonKey: 'ai.rule.pipeShell'
   },
-  { pattern: /\bsystemctl\s+(stop|disable)\b/, level: 'medium', reason: '停止或禁用系统服务' },
-  { pattern: /\bfind\b[^\n]*\s-delete\b/, level: 'medium', reason: '批量删除匹配文件' }
+  {
+    pattern: /\bsystemctl\s+(stop|disable)\b/,
+    level: 'medium',
+    reasonKey: 'ai.rule.systemctlStop'
+  },
+  { pattern: /\bfind\b[^\n]*\s-delete\b/, level: 'medium', reasonKey: 'ai.rule.findDelete' }
 ]
 
 export function detectRiskyCommand(command: string): LocalRisk | null {
@@ -83,7 +93,7 @@ export function detectRiskyCommand(command: string): LocalRisk | null {
   for (const rule of RISK_RULES) {
     if (!rule.pattern.test(command)) continue
     if (!hit || RISK_RANK[rule.level] > RISK_RANK[hit.level]) {
-      hit = { level: rule.level, reason: rule.reason }
+      hit = { level: rule.level, reason: t(rule.reasonKey) }
     }
   }
   return hit

@@ -40,48 +40,183 @@ interface PaletteItem {
   action?: 'new-local-terminal'
 }
 
-const commands: Command[] = [
-  { label: 'ls', description: '列出目录内容', command: 'ls -la\n', category: '文件' },
-  { label: 'cd', description: '切换目录', command: 'cd ', category: '文件' },
-  { label: 'pwd', description: '显示当前目录', command: 'pwd\n', category: '文件' },
-  { label: 'cat', description: '查看文件内容', command: 'cat ', category: '文件' },
-  { label: 'tail -f', description: '实时查看日志', command: 'tail -f ', category: '日志' },
-  { label: 'grep', description: '搜索文本', command: 'grep ', category: '搜索' },
-  { label: 'find', description: '查找文件', command: 'find . -name ', category: '搜索' },
-  { label: 'ps aux', description: '查看进程', command: 'ps aux\n', category: '系统' },
-  { label: 'top', description: '系统资源监控', command: 'top\n', category: '系统' },
-  { label: 'df -h', description: '磁盘使用情况', command: 'df -h\n', category: '系统' },
-  { label: 'free -h', description: '内存使用情况', command: 'free -h\n', category: '系统' },
-  { label: 'netstat', description: '网络连接', command: 'netstat -tulpn\n', category: '网络' },
-  { label: 'curl', description: 'HTTP 请求', command: 'curl ', category: '网络' },
-  { label: 'ping', description: '测试网络连通', command: 'ping ', category: '网络' },
-  { label: 'ssh', description: 'SSH 连接', command: 'ssh ', category: '网络' },
-  { label: 'scp', description: '远程复制', command: 'scp ', category: '网络' },
-  { label: 'tar', description: '压缩/解压', command: 'tar -czvf ', category: '文件' },
-  { label: 'chmod', description: '修改权限', command: 'chmod ', category: '文件' },
-  { label: 'chown', description: '修改所有者', command: 'chown ', category: '文件' },
-  { label: 'mkdir', description: '创建目录', command: 'mkdir ', category: '文件' },
-  { label: 'rm', description: '删除文件', command: 'rm ', category: '文件' },
-  { label: 'cp', description: '复制文件', command: 'cp ', category: '文件' },
-  { label: 'mv', description: '移动文件', command: 'mv ', category: '文件' },
-  { label: 'vim', description: '编辑文件', command: 'vim ', category: '编辑' },
-  { label: 'nano', description: '编辑文件', command: 'nano ', category: '编辑' },
-  { label: 'git status', description: 'Git 状态', command: 'git status\n', category: 'Git' },
-  { label: 'git log', description: 'Git 日志', command: 'git log --oneline\n', category: 'Git' },
-  { label: 'git pull', description: 'Git 拉取', command: 'git pull\n', category: 'Git' },
-  { label: 'docker ps', description: 'Docker 容器', command: 'docker ps\n', category: 'Docker' },
-  { label: 'docker logs', description: 'Docker 日志', command: 'docker logs ', category: 'Docker' },
+const commands = computed<Command[]>(() => [
+  {
+    label: 'ls',
+    description: t('palette.ls'),
+    command: 'ls -la\n',
+    category: t('palette.catFiles')
+  },
+  { label: 'cd', description: t('palette.cd'), command: 'cd ', category: t('palette.catFiles') },
+  {
+    label: 'pwd',
+    description: t('palette.pwd'),
+    command: 'pwd\n',
+    category: t('palette.catFiles')
+  },
+  { label: 'cat', description: t('palette.cat'), command: 'cat ', category: t('palette.catFiles') },
+  {
+    label: 'tail -f',
+    description: t('palette.tailf'),
+    command: 'tail -f ',
+    category: t('palette.catLogs')
+  },
+  {
+    label: 'grep',
+    description: t('palette.grep'),
+    command: 'grep ',
+    category: t('palette.catSearch')
+  },
+  {
+    label: 'find',
+    description: t('palette.find'),
+    command: 'find . -name ',
+    category: t('palette.catSearch')
+  },
+  {
+    label: 'ps aux',
+    description: t('palette.ps'),
+    command: 'ps aux\n',
+    category: t('palette.catSystem')
+  },
+  {
+    label: 'top',
+    description: t('palette.top'),
+    command: 'top\n',
+    category: t('palette.catSystem')
+  },
+  {
+    label: 'df -h',
+    description: t('palette.df'),
+    command: 'df -h\n',
+    category: t('palette.catSystem')
+  },
+  {
+    label: 'free -h',
+    description: t('palette.free'),
+    command: 'free -h\n',
+    category: t('palette.catSystem')
+  },
+  {
+    label: 'netstat',
+    description: t('palette.netstat'),
+    command: 'netstat -tulpn\n',
+    category: t('palette.catNetwork')
+  },
+  {
+    label: 'curl',
+    description: t('palette.curl'),
+    command: 'curl ',
+    category: t('palette.catNetwork')
+  },
+  {
+    label: 'ping',
+    description: t('palette.ping'),
+    command: 'ping ',
+    category: t('palette.catNetwork')
+  },
+  {
+    label: 'ssh',
+    description: t('palette.ssh'),
+    command: 'ssh ',
+    category: t('palette.catNetwork')
+  },
+  {
+    label: 'scp',
+    description: t('palette.scp'),
+    command: 'scp ',
+    category: t('palette.catNetwork')
+  },
+  {
+    label: 'tar',
+    description: t('palette.tar'),
+    command: 'tar -czvf ',
+    category: t('palette.catFiles')
+  },
+  {
+    label: 'chmod',
+    description: t('palette.chmod'),
+    command: 'chmod ',
+    category: t('palette.catFiles')
+  },
+  {
+    label: 'chown',
+    description: t('palette.chown'),
+    command: 'chown ',
+    category: t('palette.catFiles')
+  },
+  {
+    label: 'mkdir',
+    description: t('palette.mkdir'),
+    command: 'mkdir ',
+    category: t('palette.catFiles')
+  },
+  { label: 'rm', description: t('palette.rm'), command: 'rm ', category: t('palette.catFiles') },
+  { label: 'cp', description: t('palette.cp'), command: 'cp ', category: t('palette.catFiles') },
+  { label: 'mv', description: t('palette.mv'), command: 'mv ', category: t('palette.catFiles') },
+  { label: 'vim', description: t('palette.vim'), command: 'vim ', category: t('palette.catEdit') },
+  {
+    label: 'nano',
+    description: t('palette.nano'),
+    command: 'nano ',
+    category: t('palette.catEdit')
+  },
+  {
+    label: 'git status',
+    description: t('palette.gitStatus'),
+    command: 'git status\n',
+    category: 'Git'
+  },
+  {
+    label: 'git log',
+    description: t('palette.gitLog'),
+    command: 'git log --oneline\n',
+    category: 'Git'
+  },
+  { label: 'git pull', description: t('palette.gitPull'), command: 'git pull\n', category: 'Git' },
+  {
+    label: 'docker ps',
+    description: t('palette.dockerPs'),
+    command: 'docker ps\n',
+    category: 'Docker'
+  },
+  {
+    label: 'docker logs',
+    description: t('palette.dockerLogs'),
+    command: 'docker logs ',
+    category: 'Docker'
+  },
   {
     label: 'kubectl get pods',
     description: 'K8s Pods',
     command: 'kubectl get pods\n',
     category: 'K8s'
   },
-  { label: 'systemctl', description: '系统服务', command: 'systemctl ', category: '系统' },
-  { label: 'journalctl', description: '系统日志', command: 'journalctl -u ', category: '日志' },
-  { label: 'clear', description: '清屏', command: 'clear\n', category: '系统' },
-  { label: 'exit', description: '退出', command: 'exit\n', category: '系统' }
-]
+  {
+    label: 'systemctl',
+    description: t('palette.systemctl'),
+    command: 'systemctl ',
+    category: t('palette.catSystem')
+  },
+  {
+    label: 'journalctl',
+    description: t('palette.journalctl'),
+    command: 'journalctl -u ',
+    category: t('palette.catLogs')
+  },
+  {
+    label: 'clear',
+    description: t('palette.clear'),
+    command: 'clear\n',
+    category: t('palette.catSystem')
+  },
+  {
+    label: 'exit',
+    description: t('palette.exit'),
+    command: 'exit\n',
+    category: t('palette.catSystem')
+  }
+])
 
 const items = computed<PaletteItem[]>(() => {
   const actions: PaletteItem[] = [
@@ -93,7 +228,7 @@ const items = computed<PaletteItem[]>(() => {
       action: 'new-local-terminal'
     }
   ]
-  const builtins: PaletteItem[] = commands.map((c) => ({
+  const builtins: PaletteItem[] = commands.value.map((c) => ({
     key: `builtin:${c.label}`,
     label: c.label,
     description: c.description,
@@ -188,10 +323,10 @@ async function selectCommand(cmd: PaletteItem): Promise<void> {
             ref="searchInput"
             v-model="search"
             class="cmd-input"
-            placeholder="输入命令关键词..."
+            :placeholder="t('palette.placeholder')"
             autofocus
           />
-          <span class="cmd-hint">ESC 关闭</span>
+          <span class="cmd-hint">{{ t('palette.escClose') }}</span>
         </div>
         <div class="cmd-list">
           <div
@@ -207,7 +342,7 @@ async function selectCommand(cmd: PaletteItem): Promise<void> {
             </div>
             <span class="cmd-category">{{ cmd.category }}</span>
           </div>
-          <div v-if="filtered.length === 0" class="cmd-empty">无匹配命令</div>
+          <div v-if="filtered.length === 0" class="cmd-empty">{{ t('palette.empty') }}</div>
         </div>
       </div>
     </div>

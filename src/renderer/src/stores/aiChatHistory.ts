@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { AiChatConversation, AiChatMessage, AiChatToolResult } from '@shared/types'
 import type { ChatTimelineItem } from './aiChat'
+import { t } from '../i18n'
 
 /** 标题截断长度：首条提问摘要最多 24 个字符。 */
 const TITLE_MAX = 24
@@ -64,7 +65,7 @@ export function messagesToTimeline(messages: AiChatMessage[]): ChatTimelineItem[
 export function deriveTitle(messages: AiChatMessage[]): string {
   const first = messages.find((m) => m.role === 'user' && m.text)
   const text = (first?.text ?? '').trim()
-  if (!text) return 'AI 对话'
+  if (!text) return t('chat.defaultTitle')
   return text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX)}…` : text
 }
 

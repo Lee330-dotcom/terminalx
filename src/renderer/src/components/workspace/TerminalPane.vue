@@ -50,7 +50,7 @@ function explainSelection(text: string): void {
   void aiStore.run({
     kind: 'selection-explanation',
     title: title.value,
-    scope: `选中 ${text.trim().length} 字符`,
+    scope: t('ai.scopeSelection', { n: text.trim().length }),
     sessionId: p.sessionId,
     connectionId: p.connectionId ?? undefined,
     selection: text
@@ -64,7 +64,7 @@ function diagnose(): void {
   void aiStore.run({
     kind: 'connection-diagnosis',
     title: title.value,
-    scope: '连接诊断',
+    scope: t('ai.scopeDiagnosis'),
     sessionId: p.sessionId,
     connectionId: p.connectionId ?? undefined,
     errorMessage: p.errorMessage ?? ''

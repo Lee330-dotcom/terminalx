@@ -317,7 +317,7 @@ defineExpose({ fit: safeFit })
       v-if="commandHints.length > 0"
       class="command-hints"
       :style="hintStyle"
-      aria-label="命令提示"
+      :aria-label="t('terminal.commandHints')"
     >
       <div class="command-hints-list">
         <div
@@ -331,8 +331,8 @@ defineExpose({ fit: safeFit })
         </div>
       </div>
       <div class="command-hints-footer">
-        <span class="command-hints-description">暂无说明</span>
-        <span class="command-hints-key">↑/↓ 选择 · Tab 接受 · Esc 关闭</span>
+        <span class="command-hints-description">{{ t('terminal.noDescription') }}</span>
+        <span class="command-hints-key">{{ t('terminal.hintKeys') }}</span>
         <span class="command-hints-settings">⚙</span>
       </div>
     </div>
@@ -343,7 +343,7 @@ defineExpose({ fit: safeFit })
       @mousedown.prevent
       @click.stop="explainSelection"
     >
-      ✦ AI 解释
+      ✦ {{ t('terminal.aiExplain') }}
     </button>
     <div
       v-if="menuVisible"

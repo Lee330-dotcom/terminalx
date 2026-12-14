@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { AiChatEvent, AiChatStartRequest, AiChatToolResult, CommandRiskLevel } from '@shared/types'
 import { messagesToTimeline, useAiChatHistoryStore } from './aiChatHistory'
+import { t } from '../i18n'
 
 let listenersBound = false
 
@@ -87,14 +88,14 @@ export const useAiChatStore = defineStore('aiChat', {
           if (!item) break
           if (ev.rejected) {
             item.status = 'rejected'
-            item.error = '已跳过执行'
+            item.error = t('chat.skippedExecution')
           } else if (ev.ok) {
             item.status = 'success'
             item.result = ev.result
             item.error = undefined
           } else {
             item.status = 'failed'
-            item.error = ev.error ?? '执行失败'
+            item.error = ev.error ?? t('ai.execFailed')
           }
           break
         }
@@ -103,7 +104,7 @@ export const useAiChatStore = defineStore('aiChat', {
           this.timeline.push({
             id: `limit-${Date.now()}`,
             type: 'notice',
-            text: `已达到 ${ev.limit} 次命令上限，正在基于已有结果生成总结…`
+            text: t('chat.limitReached', { n: ev.limit })
           })
           break
         case 'done':
@@ -114,7 +115,7 @@ export const useAiChatStore = defineStore('aiChat', {
             this.timeline.push({
               id: `done-${Date.now()}`,
               type: 'notice',
-              text: '已停止'
+              text: t('chat.stopped')
             })
           }
           if (ev.error || ev.cancelled) {
@@ -122,10 +123,10 @@ export const useAiChatStore = defineStore('aiChat', {
               if (item.type !== 'tool') continue
               if (item.status === 'awaiting-approval') {
                 item.status = 'skipped'
-                item.error = '已中断'
+                item.error = t('chat.interrupted')
               } else if (item.status === 'running') {
                 item.status = 'failed'
-                item.error = '已中断'
+                item.error = t('chat.interrupted')
               }
             }
           }
@@ -166,7 +167,7 @@ export const useAiChatStore = defineStore('aiChat', {
       // 提问先落盘：助手还没回完就关应用也不丢记录
       void this.persistHistory()
       if (this.configured === false) {
-        this.error = '尚未配置 AI 服务，请先在 设置 → AI 中填写服务地址、模型并保存 API Key'
+        this.error = t('ai.notConfigured')
         return
       }
       const requestId = newRequestId()
@@ -192,7 +193,7 @@ export const useAiChatStore = defineStore('aiChat', {
       const item = this.toolItem(callId)
       if (!item || item.status !== 'awaiting-approval' || !this.requestId) return
       item.status = approved ? 'running' : 'skipped'
-      if (!approved) item.error = '已跳过执行'
+      if (!approved) item.error = t('chat.skippedExecution')
       window.api.aiChatApprove(this.requestId, callId, approved)
     },
     stop(): void {
@@ -205,10 +206,10 @@ export const useAiChatStore = defineStore('aiChat', {
         if (item.type !== 'tool') continue
         if (item.status === 'awaiting-approval') {
           item.status = 'skipped'
-          item.error = '已中断'
+          item.error = t('chat.interrupted')
         } else if (item.status === 'running') {
           item.status = 'failed'
-          item.error = '已中断'
+          item.error = t('chat.interrupted')
         }
       }
     },

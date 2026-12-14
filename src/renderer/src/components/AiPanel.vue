@@ -92,24 +92,24 @@ const currentScope = computed(() =>
 const approvalModeHint = computed(() => {
   switch (settingsStore.settings?.commandApprovalMode) {
     case 'ask':
-      return '每条命令执行前需确认'
+      return t('ai.approvalAsk')
     case 'full':
-      return '所有命令直接执行，无需确认'
+      return t('ai.approvalFull')
     default:
-      return '只读命令自动执行 · 写操作需确认'
+      return t('ai.approvalAuto')
   }
 })
 const analysisHtml = computed(() => renderMarkdown(aiStore.text))
 
-const RISK_LABELS: Record<CommandRisk, string> = {
-  low: '低风险',
-  medium: '中风险',
-  high: '高风险',
-  unknown: '未标注'
+const RISK_KEYS: Record<CommandRisk, string> = {
+  low: 'ai.riskLow',
+  medium: 'ai.riskMedium',
+  high: 'ai.riskHigh',
+  unknown: 'ai.riskUnknown'
 }
 
 function riskLabel(risk: CommandRisk): string {
-  return RISK_LABELS[risk]
+  return t(RISK_KEYS[risk])
 }
 
 function isMultiline(command: string): boolean {
@@ -148,7 +148,7 @@ function focusTerminal(): void {
 async function sendCommand(): Promise<void> {
   const tab = connectedTab.value
   if (!tab) {
-    ElMessage.warning('请先连接服务器')
+    ElMessage.warning(t('ai.needConnection'))
     return
   }
   const text = instruction.value.trim()
@@ -156,7 +156,7 @@ async function sendCommand(): Promise<void> {
   instruction.value = ''
   void aiStore.run({
     kind: 'command-suggestion',
-    title: '命令建议',
+    title: t('ai.runTitleSuggestion'),
     scope: tab.title,
     sessionId: tab.sessionId ?? undefined,
     connectionId: tab.connectionId ?? undefined,
@@ -173,20 +173,20 @@ function onComposerKeydown(ev: KeyboardEvent): void {
 async function insertCommand(command: CommandSuggestion): Promise<void> {
   const target = insertTarget.value
   if (!target) {
-    ElMessage.warning('会话已断开，请重新连接后再插入')
+    ElMessage.warning(t('ai.sessionDisconnected'))
     return
   }
   if (isMultiline(command.command)) return
   window.api.sendInput(target.sessionId ?? '', new TextEncoder().encode(command.command))
   if (!inserted.value.includes(command.command)) inserted.value.push(command.command)
-  ElMessage.success('已插入终端，按 Enter 执行')
+  ElMessage.success(t('ai.insertedMsg'))
   focusTerminal()
 }
 
 function switchTab(tab: 'analysis' | 'assistant'): void {
   if (tab === 'assistant') {
     if (!connectedTab.value) {
-      ElMessage.warning('请先连接服务器')
+      ElMessage.warning(t('ai.needConnection'))
       return
     }
     void chatStore.refreshStatus()
@@ -203,7 +203,7 @@ function scrollChat(): void {
 async function sendChat(): Promise<void> {
   const tab = connectedTab.value
   if (!tab?.sessionId || !tab.connectionId) {
-    ElMessage.warning('请先连接服务器')
+    ElMessage.warning(t('ai.needConnection'))
     return
   }
   if (!chatInput.value.trim()) return
@@ -267,16 +267,18 @@ function onChatKeydown(ev: KeyboardEvent): void {
 function toolStatusLabel(item: ChatTimelineItem): string {
   switch (item.status) {
     case 'awaiting-approval':
-      return '等待确认'
+      return t('ai.statusAwaiting')
     case 'running':
-      return '执行中…'
+      return t('ai.statusRunning')
     case 'success':
-      return item.result && item.result.exitCode !== 0 ? `退出码 ${item.result.exitCode}` : '已执行'
+      return item.result && item.result.exitCode !== 0
+        ? t('ai.statusExitCode', { code: item.result.exitCode ?? '' })
+        : t('ai.statusDone')
     case 'failed':
-      return '执行失败'
+      return t('ai.execFailed')
     case 'rejected':
     case 'skipped':
-      return '已跳过'
+      return t('ai.statusSkipped')
     default:
       return ''
   }
@@ -293,8 +295,8 @@ function outputText(item: ChatTimelineItem): string {
   const parts: string[] = []
   if (result.stdout) parts.push(result.stdout)
   if (result.stderr) parts.push(`[stderr]\n${result.stderr}`)
-  if (parts.length === 0) parts.push('(无输出)')
-  if (result.truncated) parts.push('[输出已截断]')
+  if (parts.length === 0) parts.push(t('ai.noOutput'))
+  if (result.truncated) parts.push(t('ai.outputTruncated'))
   return parts.join('\n')
 }
 </script>
@@ -318,7 +320,7 @@ function outputText(item: ChatTimelineItem): string {
         :class="{ active: aiStore.panelTab === 'analysis' }"
         @click="switchTab('analysis')"
       >
-        分析
+        {{ t('ai.tabAnalysis') }}
       </button>
       <button
         class="ai-tab"
@@ -326,22 +328,24 @@ function outputText(item: ChatTimelineItem): string {
         :disabled="!connectedTab"
         @click="switchTab('assistant')"
       >
-        助手
+        {{ t('ai.tabAssistant') }}
       </button>
     </nav>
 
     <div v-if="aiStore.panelTab === 'analysis' && aiStore.title" class="ai-subtitle">
       {{ aiStore.title }}
       <span v-if="aiStore.kind === 'command-suggestion'" class="ai-context">
-        · 上下文：最近 120 行
+        · {{ t('ai.contextRecent', { n: 120 }) }}
       </span>
     </div>
 
     <!-- 分析页签 -->
     <div v-if="aiStore.panelTab === 'analysis'" ref="bodyRef" class="ai-body">
       <div v-if="aiStore.configured === false" class="ai-hint">
-        <p>尚未配置 AI 服务，请先在 设置 → AI 中填写服务地址、模型并保存 API Key。</p>
-        <el-button type="primary" size="small" @click="emit('open-settings')">打开设置</el-button>
+        <p>{{ t('ai.notConfigured') }}</p>
+        <el-button type="primary" size="small" @click="emit('open-settings')">{{
+          t('ai.openSettings')
+        }}</el-button>
       </div>
       <template v-else>
         <div v-if="aiStore.commands.length" class="ai-commands">
@@ -355,14 +359,14 @@ function outputText(item: ChatTimelineItem): string {
               <span class="ai-risk-badge" :class="`risk-${suggestion.risk}`">
                 {{ riskLabel(suggestion.risk) }}
               </span>
-              <span class="ai-command-note">{{ suggestion.note || '命令建议' }}</span>
+              <span class="ai-command-note">{{ suggestion.note || t('ai.suggestionNote') }}</span>
             </div>
             <pre class="ai-command-code">{{ suggestion.command }}</pre>
             <p v-if="suggestion.localRisk" class="ai-local-risk">
-              本地预检：{{ suggestion.localRisk.reason }}
+              {{ t('ai.localRisk', { reason: suggestion.localRisk.reason }) }}
             </p>
             <p v-if="isMultiline(suggestion.command)" class="ai-command-warn">
-              多行命令不会自动插入，请复制后手动粘贴
+              {{ t('ai.multilineWarn') }}
             </p>
             <div class="ai-command-actions">
               <el-button
@@ -371,9 +375,11 @@ function outputText(item: ChatTimelineItem): string {
                 :disabled="!canInsert(suggestion) || inserted.includes(suggestion.command)"
                 @click="insertCommand(suggestion)"
               >
-                {{ inserted.includes(suggestion.command) ? '已插入' : '插入终端' }}
+                {{ inserted.includes(suggestion.command) ? t('ai.inserted') : t('ai.insertBtn') }}
               </el-button>
-              <el-button size="small" @click="copyCommand(suggestion.command)">复制</el-button>
+              <el-button size="small" @click="copyCommand(suggestion.command)">{{
+                t('common.copy')
+              }}</el-button>
             </div>
           </div>
         </div>
@@ -387,24 +393,28 @@ function outputText(item: ChatTimelineItem): string {
         />
         <!-- eslint-enable vue/no-v-html -->
         <div v-else-if="aiStore.running" class="ai-hint">
-          {{ aiStore.kind === 'command-suggestion' ? '正在生成命令…' : '正在分析…' }}
+          {{
+            aiStore.kind === 'command-suggestion' ? t('ai.generatingCommand') : t('ai.analyzing')
+          }}
         </div>
         <div v-else-if="!aiStore.error" class="ai-hint">
-          选中终端日志后点「AI 解释」，或在下方描述需求让 AI 生成命令。
+          {{ t('ai.emptyHint') }}
         </div>
         <div v-if="aiStore.error" class="ai-error">{{ aiStore.error }}</div>
-        <div v-if="aiStore.cancelled" class="ai-cancelled">已停止生成</div>
+        <div v-if="aiStore.cancelled" class="ai-cancelled">{{ t('ai.cancelledMsg') }}</div>
       </template>
     </div>
 
     <!-- 助手页签 -->
     <div v-else ref="chatBodyRef" class="ai-body">
       <div v-if="chatStore.configured === false" class="ai-hint">
-        <p>尚未配置 AI 服务，请先在 设置 → AI 中填写服务地址、模型并保存 API Key。</p>
-        <el-button type="primary" size="small" @click="emit('open-settings')">打开设置</el-button>
+        <p>{{ t('ai.notConfigured') }}</p>
+        <el-button type="primary" size="small" @click="emit('open-settings')">{{
+          t('ai.openSettings')
+        }}</el-button>
       </div>
       <div v-else-if="!connectedTab" class="ai-hint">
-        <p>助手仅能在已连接的会话中使用，请先连接服务器。</p>
+        <p>{{ t('ai.assistantNeedsConnection') }}</p>
       </div>
       <template v-else>
         <div v-if="chatStore.timeline.length" class="chat-timeline">
@@ -433,12 +443,12 @@ function outputText(item: ChatTimelineItem): string {
                 <span class="ai-risk-badge" :class="`risk-${item.risk ?? 'unknown'}`">
                   {{ riskLabel(item.risk ?? 'unknown') }}
                 </span>
-                <span class="chat-tool-purpose">{{ item.purpose || '命令' }}</span>
+                <span class="chat-tool-purpose">{{ item.purpose || t('ai.commandFallback') }}</span>
                 <span class="chat-tool-status" :class="toolStatusClass(item)">
                   {{ toolStatusLabel(item) }}
                 </span>
               </div>
-              <pre class="chat-tool-code">{{ item.command || '（空命令）' }}</pre>
+              <pre class="chat-tool-code">{{ item.command || t('ai.emptyCommand') }}</pre>
               <p v-if="item.reason" class="chat-tool-reason">{{ item.reason }}</p>
               <p v-if="item.error" class="chat-tool-error">{{ item.error }}</p>
               <div v-if="item.status === 'awaiting-approval'" class="chat-tool-actions">
@@ -447,18 +457,20 @@ function outputText(item: ChatTimelineItem): string {
                   size="small"
                   @click="chatStore.approve(item.callId!, true)"
                 >
-                  执行
+                  {{ t('ai.approveRun') }}
                 </el-button>
                 <el-button size="small" @click="chatStore.approve(item.callId!, false)">
-                  跳过
+                  {{ t('ai.approveSkip') }}
                 </el-button>
               </div>
               <div v-else-if="item.result" class="chat-tool-output">
                 <button class="chat-output-toggle" @click="item.expanded = !item.expanded">
                   {{
                     item.expanded
-                      ? '收起输出'
-                      : `查看输出${item.result.truncated ? '（已截断）' : ''}`
+                      ? t('ai.collapseOutput')
+                      : item.result.truncated
+                        ? t('ai.expandOutputTruncated')
+                        : t('ai.expandOutput')
                   }}
                 </button>
                 <pre v-if="item.expanded" class="chat-output">{{ outputText(item) }}</pre>
@@ -467,9 +479,9 @@ function outputText(item: ChatTimelineItem): string {
           </template>
         </div>
         <div v-else class="ai-hint">
-          <p>描述问题或目标，助手会按需执行只读命令收集信息，再给出结论。</p>
+          <p>{{ t('ai.assistantEmpty') }}</p>
           <p class="chat-hint-dim">
-            命令通过独立 exec 通道执行，不会写入你的终端；写操作与未知命令会先征求确认。
+            {{ t('ai.assistantEmptySub') }}
           </p>
         </div>
         <div v-if="chatStore.error" class="ai-error">{{ chatStore.error }}</div>
@@ -482,14 +494,12 @@ function outputText(item: ChatTimelineItem): string {
         size="small"
         :disabled="!connectedTab"
         :placeholder="
-          connectedTab
-            ? '描述要做什么，例如：查看最近一小时 ERROR 日志'
-            : '连接服务器后可让 AI 生成命令'
+          connectedTab ? t('ai.composerPlaceholder') : t('ai.composerPlaceholderOffline')
         "
         @keydown="onComposerKeydown"
       />
       <el-button type="primary" size="small" :disabled="!canSend" @click="sendCommand">
-        生成
+        {{ t('ai.generate') }}
       </el-button>
     </div>
 
@@ -504,11 +514,7 @@ function outputText(item: ChatTimelineItem): string {
         resize="none"
         size="small"
         :disabled="!connectedTab"
-        :placeholder="
-          connectedTab
-            ? '描述问题，例如：检查服务是否正常，并定位最近的错误'
-            : '连接服务器后可使用助手'
-        "
+        :placeholder="connectedTab ? t('ai.chatPlaceholder') : t('ai.chatPlaceholderOffline')"
         @keydown="onChatKeydown"
       />
       <div class="chat-composer-actions">
@@ -518,10 +524,10 @@ function outputText(item: ChatTimelineItem): string {
           :loading="chatStore.stopping"
           @click="chatStore.stop()"
         >
-          停止
+          {{ t('ai.stop') }}
         </el-button>
         <el-button type="primary" size="small" :disabled="!canChat" @click="sendChat">
-          发送
+          {{ t('ai.send') }}
         </el-button>
       </div>
     </div>
@@ -529,13 +535,13 @@ function outputText(item: ChatTimelineItem): string {
     <footer v-if="aiStore.panelTab === 'analysis'" class="ai-footer">
       <span class="ai-readonly">
         {{
-          aiStore.kind === 'command-suggestion'
-            ? '命令建议 · 只插入不回车'
-            : '只读分析 · 不会执行任何命令'
+          aiStore.kind === 'command-suggestion' ? t('ai.footerSuggestion') : t('ai.footerReadonly')
         }}
       </span>
       <div class="ai-actions">
-        <el-button v-if="aiStore.running" size="small" @click="aiStore.cancel()">停止</el-button>
+        <el-button v-if="aiStore.running" size="small" @click="aiStore.cancel()">{{
+          t('ai.stop')
+        }}</el-button>
         <el-button size="small" :disabled="!aiStore.text" @click="copy">
           {{ t('ai.copyAnswer') }}
         </el-button>
@@ -549,7 +555,7 @@ function outputText(item: ChatTimelineItem): string {
         <el-button size="small" @click="openHistory">{{ t('ai.history') }}</el-button>
         <el-button size="small" @click="startNewChat">{{ t('ai.newChat') }}</el-button>
         <el-button size="small" :disabled="!chatStore.timeline.length" @click="chatStore.reset()">
-          清空
+          {{ t('ai.clearChat') }}
         </el-button>
       </div>
     </footer>

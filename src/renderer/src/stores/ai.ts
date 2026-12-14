@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { AiAnalysisKind } from '@shared/types'
 import { CommandSuggestion, parseCommandBlocks } from '../utils/aiCommand'
+import { t } from '../i18n'
 
 let listenersBound = false
 
@@ -83,7 +84,7 @@ export const useAiStore = defineStore('ai', {
       this.commands = []
       if (this.configured === false) {
         this.running = false
-        this.error = '尚未配置 AI 服务，请先在 设置 → AI 中填写服务地址、模型并保存 API Key'
+        this.error = t('ai.notConfigured')
         return
       }
       const requestId = newRequestId()

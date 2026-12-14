@@ -70,9 +70,9 @@ async function applyImport(): Promise<void> {
     }
     const result: ImportResult = await window.api.importApply(req)
     ElMessage.success(
-      `导入完成：新增 ${result.created} 条` +
-        (result.skippedDuplicates > 0 ? `，跳过重复 ${result.skippedDuplicates}` : '') +
-        (result.skippedErrors > 0 ? `，跳过错误 ${result.skippedErrors}` : '')
+      t('import.done', { created: result.created }) +
+        (result.skippedDuplicates > 0 ? t('import.doneDup', { n: result.skippedDuplicates }) : '') +
+        (result.skippedErrors > 0 ? t('import.doneErr', { n: result.skippedErrors }) : '')
     )
     emit('imported')
     emit('update:visible', false)
@@ -103,58 +103,57 @@ function switchKind(kind: ImportKind): void {
         :class="{ active: activeKind === 'bastion' }"
         @click="switchKind('bastion')"
       >
-        <div class="import-kind-title">堡垒机导入</div>
-        <div class="import-kind-desc">齐治堡垒机导出的 Xshell.csv</div>
+        <div class="import-kind-title">{{ t('import.bastionTitle') }}</div>
+        <div class="import-kind-desc">{{ t('import.bastionDesc') }}</div>
       </div>
       <div
         class="import-kind-card"
         :class="{ active: activeKind === 'template' }"
         @click="switchKind('template')"
       >
-        <div class="import-kind-title">模板导入</div>
-        <div class="import-kind-desc">标准 CSV 模板（name,host,port,username,remark）</div>
+        <div class="import-kind-title">{{ t('import.templateTitle') }}</div>
+        <div class="import-kind-desc">{{ t('import.templateDesc') }}</div>
       </div>
     </div>
 
     <div v-if="activeKind === 'bastion'" class="import-guide">
-      <p>
-        请在齐治堡垒机 Web 界面，进入「运维审计系统」→「个人账号」→「账号列表」，选中目标账号后点击「导出透传访问配置」，
-        会得到一个 Xshell.csv 文件。将该文件上传到此处即可。
-      </p>
-      <p class="import-guide-hint">
-        导入的服务器地址为堡垒机地址（10.132.0.70），用户名为「工号/目标IP/用户名」格式的透传串。
-        所有连接共用下方填写的密码（即堡垒机登录密码）。
-      </p>
+      <p>{{ t('import.guide') }}</p>
+      <p class="import-guide-hint">{{ t('import.guideHint') }}</p>
     </div>
 
     <div class="import-file-row">
-      <el-input v-model="filePath" readonly placeholder="选择 CSV 文件..." />
+      <el-input v-model="filePath" readonly :placeholder="t('import.pickPlaceholder')" />
       <el-button @click="pickFile" :loading="loading">
         <el-icon><Upload /></el-icon>
-        选择文件
+        {{ t('import.pickBtn') }}
       </el-button>
     </div>
 
     <div v-if="preview && preview.ok" class="import-preview">
       <div class="import-preview-summary">
-        共 {{ preview.total }} 行，可导入 {{ preview.rows.length }} 条
-        <span v-if="preview.duplicates > 0">（跳过重复 {{ preview.duplicates }}）</span>
-        <span v-if="preview.invalid > 0">（跳过错误 {{ preview.invalid }}）</span>
+        {{ t('import.summary', { total: preview.total, rows: preview.rows.length }) }}
+        <span v-if="preview.duplicates > 0">{{
+          t('import.skipDup', { n: preview.duplicates })
+        }}</span>
+        <span v-if="preview.invalid > 0">{{ t('import.skipErr', { n: preview.invalid }) }}</span>
       </div>
       <div v-if="preview.samples.length > 0" class="import-preview-samples">
-        示例：{{ preview.samples.join('、') }}
+        {{ t('import.samples', { list: preview.samples.join(t('import.sampleSep')) }) }}
       </div>
     </div>
     <div v-else-if="preview && !preview.ok" class="import-preview import-preview-error">
       {{ preview.error }}
     </div>
 
-    <div v-if="activeKind === 'bastion' && preview && preview.rows.length > 0" class="import-password">
-      <div class="import-password-label">堡垒机密码（所有连接统一使用）</div>
+    <div
+      v-if="activeKind === 'bastion' && preview && preview.rows.length > 0"
+      class="import-password"
+    >
+      <div class="import-password-label">{{ t('import.passwordLabel') }}</div>
       <el-input
         v-model="password"
         :type="showPassword ? 'text' : 'password'"
-        placeholder="请输入堡垒机登录密码"
+        :placeholder="t('import.passwordPlaceholder')"
       >
         <template #suffix>
           <el-icon class="import-password-eye" @click="showPassword = !showPassword">
@@ -165,14 +164,14 @@ function switchKind(kind: ImportKind): void {
     </div>
 
     <template #footer>
-      <el-button @click="emit('update:visible', false)">取消</el-button>
+      <el-button @click="emit('update:visible', false)">{{ t('common.cancel') }}</el-button>
       <el-button
         type="primary"
         :disabled="!preview || !preview.ok || preview.rows.length === 0"
         :loading="applying"
         @click="applyImport"
       >
-        确认导入
+        {{ t('import.confirmBtn') }}
       </el-button>
     </template>
   </el-dialog>

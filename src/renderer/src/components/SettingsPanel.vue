@@ -82,12 +82,12 @@ const bgPresets = [
   '#0f2020'
 ]
 const themePresets = ['#10b981', '#409eff', '#8b5cf6', '#06b6d4', '#f59e0b', '#ef4444']
-const fontOptions = [
-  { label: '系统默认', value: '' },
+const fontOptions = computed(() => [
+  { label: t('theme.systemDefault'), value: '' },
   { label: 'PingFang SC', value: 'PingFang SC' },
   { label: 'Microsoft YaHei', value: 'Microsoft YaHei' },
   { label: 'Helvetica Neue', value: 'Helvetica Neue' }
-]
+])
 
 const toolGroups = [
   {
@@ -116,55 +116,43 @@ const changelog = [
   {
     version: 'v1.4.0',
     date: '2026-12-14',
-    items: [
-      '命令确认模式：自动 / 询问 / 完全三档，MCP 与 AI 助手共用',
-      '修复隐藏标签页下终端上报假列宽导致的提示符残行',
-      '修复纸墨/深空皮肤下服务器列表无法滚动'
-    ]
+    items: ['changelog.v140.1', 'changelog.v140.2', 'changelog.v140.3']
   },
   {
     version: 'v1.3.1',
     date: '2026-12-10',
-    items: ['修复浅色主题下终端内容区四周露出黑色边框的问题']
+    items: ['changelog.v131.1']
   },
   {
     version: 'v1.3.0',
     date: '2026-12-10',
-    items: [
-      '设置面板分组卡片改版，外观/皮肤等选项改用分段控件',
-      '全局玻璃质感视觉：毛玻璃标题栏与侧栏、圆角卡片、渐变背景',
-      '设置项文案精简'
-    ]
+    items: ['changelog.v130.1', 'changelog.v130.2', 'changelog.v130.3']
   },
   {
     version: 'v1.2.0',
     date: '2026-12-10',
     items: [
-      '软件自动更新：检查 → 下载 → 校验 → 安装，GitHub 不可达自动切换加速通道',
-      'RSA 密钥登录：扫描 ~/.ssh 或应用内生成密钥对，私钥加密保存',
-      'MCP 写命令确认：外部客户端写操作弹窗批准，超时可配置',
-      '界面皮肤：经典 / 纸墨 Winc / 深空 Termius 一键切换',
-      '本地终端与端口转发、跳板链'
+      'changelog.v120.1',
+      'changelog.v120.2',
+      'changelog.v120.3',
+      'changelog.v120.4',
+      'changelog.v120.5'
     ]
   },
   {
     version: 'v1.0.0',
     date: '2026-11-24',
-    items: [
-      '全新设置面板：主题色/背景色/字体/不透明度/缩放',
-      'MCP 服务工具管理：按分组启用或禁用工具',
-      '系统配置：开机自启动、阻止系统休眠、关闭按钮行为'
-    ]
+    items: ['changelog.v100.1', 'changelog.v100.2', 'changelog.v100.3']
   },
   {
     version: 'v0.9.0',
     date: '2026-09-12',
-    items: ['连接管理：收藏、最近/常用、真实 TCP 延迟探测', '深色绿色主题界面']
+    items: ['changelog.v090.1', 'changelog.v090.2']
   },
   {
     version: 'v0.8.0',
     date: '2026-09-05',
-    items: ['内置 MCP 服务：7 个工具，Streamable HTTP + Bearer 鉴权', 'SSH 终端与 SFTP 文件面板']
+    items: ['changelog.v080.1', 'changelog.v080.2']
   }
 ]
 
@@ -788,7 +776,7 @@ onUnmounted(() => {
           <el-icon :size="15"><component :is="sec.icon" /></el-icon>
           <span>{{ t(sec.key) }}</span>
         </div>
-        <div v-if="filteredSections.length === 0" class="nav-hint">无匹配项</div>
+        <div v-if="filteredSections.length === 0" class="nav-hint">{{ t('settings.noMatch') }}</div>
       </aside>
 
       <div class="settings-content">
@@ -1081,7 +1069,7 @@ onUnmounted(() => {
                   <span class="changelog-date">{{ item.date }}</span>
                 </div>
                 <ul class="changelog-list">
-                  <li v-for="line in item.items" :key="line">{{ line }}</li>
+                  <li v-for="line in item.items" :key="line">{{ t(line) }}</li>
                 </ul>
               </div>
             </SettingsGroup>
