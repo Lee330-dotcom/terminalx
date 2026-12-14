@@ -18,6 +18,7 @@ import { JumpChainDeps, connectThroughChain, resolveJumpChain } from './ssh/jump
 import { AiService } from './ai/aiService'
 import { AgentService } from './ai/agentService'
 import { SftpAgentService } from './ai/sftpAgentService'
+import { RecordingSummaryService } from './ai/recordingSummaryService'
 import { SftpService, SearchEventSink, TransferEventSink } from './ssh/sftpService'
 import { McpService } from './mcp/mcpService'
 import { HostKeyGate } from './ssh/hostKeyGate'
@@ -60,6 +61,8 @@ export class AppContext {
   readonly metrics: MetricsService
   /** 会话输出录制（A8） */
   readonly recordings: SessionRecorder
+  /** 录制 AI 摘要（B4）：本地录制 → 流式 Markdown 摘要 */
+  readonly recordingAi: RecordingSummaryService
   /** 软件更新（GitHub Releases） */
   readonly updates: UpdateService
 
@@ -281,6 +284,22 @@ export class AppContext {
         emit: (ev) => {
           for (const win of BrowserWindow.getAllWindows()) {
             win.webContents.send(IpcChannels.evSftpAi, ev)
+          }
+        }
+      }
+    )
+
+    this.recordingAi = new RecordingSummaryService(
+      {
+        settings: this.settings,
+        vault: this.vault,
+        connections: this.connections,
+        recordings: this.recordings
+      },
+      {
+        emit: (ev) => {
+          for (const win of BrowserWindow.getAllWindows()) {
+            win.webContents.send(IpcChannels.evRecordingAi, ev)
           }
         }
       }

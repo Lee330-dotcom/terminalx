@@ -570,6 +570,14 @@ const zhCN: Record<string, string> = {
   'recording.noEvents': '该录制没有输出事件',
   'recording.recordingNow': '正在录制',
   'recording.cols': '{cols} 列 × {rows} 行',
+  'recording.aiSummary': 'AI 摘要',
+  'recording.aiSummaryRunning': '正在生成摘要…',
+  'recording.aiSummaryRegenerate': '重新生成',
+  'recording.aiSummaryStop': '停止',
+  'recording.aiSummaryExport': '导出 Markdown',
+  'recording.aiSummaryExported': '已导出：{path}',
+  'recording.aiSummaryFailed': '摘要生成失败：{err}',
+  'recording.aiSummaryExportFailed': '导出失败：{err}',
 
   // ZMODEM（rz / sz）
   'zmodem.pendingSendTitle': '远端等待接收文件（rz）',
@@ -1575,6 +1583,14 @@ const enUS: Record<string, string> = {
   'recording.noEvents': 'This recording has no output events',
   'recording.recordingNow': 'Recording',
   'recording.cols': '{cols} cols × {rows} rows',
+  'recording.aiSummary': 'AI summary',
+  'recording.aiSummaryRunning': 'Generating summary…',
+  'recording.aiSummaryRegenerate': 'Regenerate',
+  'recording.aiSummaryStop': 'Stop',
+  'recording.aiSummaryExport': 'Export Markdown',
+  'recording.aiSummaryExported': 'Exported: {path}',
+  'recording.aiSummaryFailed': 'Summary failed: {err}',
+  'recording.aiSummaryExportFailed': 'Export failed: {err}',
 
   // ZMODEM (rz / sz)
   'zmodem.pendingSendTitle': 'Remote is waiting to receive (rz)',

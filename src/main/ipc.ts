@@ -9,6 +9,7 @@ import {
   ImportApplyRequest,
   ImportPreviewRequest,
   ProbeTarget,
+  RecordingAiStartRequest,
   Settings,
   SftpAiStartRequest,
   SnippetInput,
@@ -328,6 +329,37 @@ export function registerIpcHandlers(ctx: AppContext): void {
       const opts = {
         defaultPath: `${id}.cast`,
         filters: [{ name: 'asciinema', extensions: ['cast'] }]
+      }
+      const result = win
+        ? await dialog.showSaveDialog(win, opts)
+        : await dialog.showSaveDialog(opts)
+      if (result.canceled || !result.filePath) return null
+      await fs.writeFile(result.filePath, content, 'utf8')
+      return { path: result.filePath }
+    }
+  )
+
+  // ---- 会话 AI 摘要（B4）----
+  ipcMain.handle(IpcChannels.recordingAiStart, (_e, request: RecordingAiStartRequest) =>
+    ctx.recordingAi.start(request)
+  )
+  ipcMain.on(IpcChannels.recordingAiCancel, (_e, requestId: string) =>
+    ctx.recordingAi.cancel(requestId)
+  )
+  ipcMain.handle(
+    IpcChannels.recordingSummaryExport,
+    async (e, content: string): Promise<{ path: string } | null> => {
+      if (typeof content !== 'string' || !content.trim()) throw new Error('摘要内容为空')
+      if (content.length > 2_000_000) throw new Error('摘要内容过大，无法导出')
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const d = new Date()
+      const pad = (n: number): string => String(n).padStart(2, '0')
+      const stamp =
+        `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}` +
+        `-${pad(d.getHours())}${pad(d.getMinutes())}`
+      const opts = {
+        defaultPath: `session-summary-${stamp}.md`,
+        filters: [{ name: 'Markdown', extensions: ['md'] }]
       }
       const result = win
         ? await dialog.showSaveDialog(win, opts)

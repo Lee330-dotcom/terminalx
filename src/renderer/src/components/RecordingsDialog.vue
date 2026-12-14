@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Terminal } from '@xterm/xterm'
 import { RecordingData, RecordingSummary } from '@shared/types'
 import { t } from '../i18n'
+import { renderMarkdown } from '../utils/markdown'
 import { useAppStore } from '../stores/app'
 import { useSettingsStore } from '../stores/settings'
 import { onThemeChange, themeTokensOrDefault } from '../theme'
@@ -21,6 +22,74 @@ const loading = ref(false)
 const current = ref<RecordingData | null>(null)
 const currentSummary = ref<RecordingSummary | null>(null)
 const currentTitle = ref('')
+
+// ---- AI 摘要（B4） ----
+const summaryText = ref('')
+const summaryPhase = ref<'idle' | 'running' | 'done'>('idle')
+const summaryError = ref('')
+const summaryRequestId = ref<string | null>(null)
+const summaryHtml = computed(() => (summaryText.value ? renderMarkdown(summaryText.value) : ''))
+const summaryRunning = computed(() => summaryPhase.value === 'running')
+
+function errorTextOf(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err)
+  return raw.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+}
+
+function resetSummary(): void {
+  summaryText.value = ''
+  summaryPhase.value = 'idle'
+  summaryError.value = ''
+}
+
+function cancelSummary(): void {
+  const id = summaryRequestId.value
+  summaryRequestId.value = null
+  if (id && summaryPhase.value === 'running') window.api.recordingAiCancel(id)
+  if (summaryPhase.value === 'running') {
+    summaryPhase.value = 'done'
+    summaryError.value = ''
+  }
+}
+
+async function startSummary(): Promise<void> {
+  const summary = currentSummary.value
+  if (!summary || summaryPhase.value === 'running') return
+  resetSummary()
+  const id = `rec-ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  summaryRequestId.value = id
+  summaryPhase.value = 'running'
+  try {
+    await window.api.recordingAiStart({ requestId: id, recordingId: summary.id })
+  } catch (err) {
+    if (summaryRequestId.value === id) {
+      summaryRequestId.value = null
+      summaryPhase.value = 'done'
+      summaryError.value = errorTextOf(err)
+    }
+  }
+}
+
+async function exportSummaryMarkdown(): Promise<void> {
+  if (!summaryText.value.trim()) return
+  try {
+    const result = await window.api.exportRecordingSummary(summaryText.value)
+    if (result) ElMessage.success(t('recording.aiSummaryExported', { path: result.path }))
+  } catch (err) {
+    ElMessage.error(t('recording.aiSummaryExportFailed', { err: errorTextOf(err) }))
+  }
+}
+
+const unsubscribeAi = window.api.onRecordingAiEvent((ev) => {
+  if (!summaryRequestId.value || ev.requestId !== summaryRequestId.value) return
+  if (ev.type === 'delta') {
+    summaryText.value += ev.delta
+    return
+  }
+  summaryRequestId.value = null
+  summaryPhase.value = 'done'
+  summaryError.value = ev.error ?? ''
+})
 
 const playerHost = ref<HTMLDivElement>()
 let term: Terminal | null = null
@@ -90,15 +159,21 @@ watch(
     if (visible) {
       current.value = null
       currentTitle.value = ''
+      cancelSummary()
+      resetSummary()
       void refresh()
     } else {
       stopPlayback()
       disposeTerminal()
+      cancelSummary()
+      resetSummary()
     }
   }
 )
 
 async function openRecording(summary: RecordingSummary): Promise<void> {
+  cancelSummary()
+  resetSummary()
   try {
     const data = await window.api.readRecording(summary.id)
     if (!data) {
@@ -125,6 +200,8 @@ async function openRecording(summary: RecordingSummary): Promise<void> {
 function backToList(): void {
   stopPlayback()
   disposeTerminal()
+  cancelSummary()
+  resetSummary()
   current.value = null
   currentSummary.value = null
   currentTitle.value = ''
@@ -290,6 +367,8 @@ async function removeRecording(summary: RecordingSummary): Promise<void> {
 onBeforeUnmount(() => {
   stopPlayback()
   disposeTerminal()
+  cancelSummary()
+  unsubscribeAi()
 })
 </script>
 
@@ -336,6 +415,9 @@ onBeforeUnmount(() => {
         <button class="rec-btn" @click="backToList">← {{ t('recording.back') }}</button>
         <span class="rec-player-title">{{ currentTitle }}</span>
         <span class="rec-player-meta">{{ formatDate(current.meta.startedAt) }}</span>
+        <button class="rec-btn" :disabled="summaryRunning" @click="startSummary">
+          ✦ {{ t('recording.aiSummary') }}
+        </button>
         <button class="rec-btn" @click="exportCurrent">{{ t('recording.export') }}</button>
       </div>
       <div v-if="!events.length" class="rec-empty">{{ t('recording.noEvents') }}</div>
@@ -353,6 +435,39 @@ onBeforeUnmount(() => {
           @change="(v) => seekTo(Number(v))"
         />
         <span class="rec-time">{{ formatTime(positionMs) }} / {{ formatTime(totalMs) }}</span>
+      </div>
+
+      <div v-if="summaryPhase !== 'idle'" class="rec-summary">
+        <div class="rec-summary-head">
+          <span class="rec-summary-title">✦ {{ t('recording.aiSummary') }}</span>
+          <span v-if="summaryRunning" class="rec-summary-state">
+            {{ t('recording.aiSummaryRunning') }}
+          </span>
+          <span v-else-if="summaryError" class="rec-summary-state error">
+            {{ t('recording.aiSummaryFailed', { err: summaryError }) }}
+          </span>
+          <div class="rec-summary-actions">
+            <button v-if="summaryRunning" class="rec-btn" @click="cancelSummary">
+              {{ t('recording.aiSummaryStop') }}
+            </button>
+            <template v-else>
+              <button class="rec-btn" @click="startSummary">
+                {{ t('recording.aiSummaryRegenerate') }}
+              </button>
+              <button
+                class="rec-btn primary"
+                :disabled="!summaryText.trim()"
+                @click="exportSummaryMarkdown"
+              >
+                {{ t('recording.aiSummaryExport') }}
+              </button>
+            </template>
+          </div>
+        </div>
+        <div v-if="summaryHtml" class="rec-summary-body markdown-body" v-html="summaryHtml" />
+        <div v-else-if="summaryRunning" class="rec-summary-hint">
+          {{ t('recording.aiSummaryRunning') }}
+        </div>
       </div>
     </div>
   </el-dialog>
@@ -429,6 +544,15 @@ onBeforeUnmount(() => {
   background: var(--tx-hover);
   border-color: var(--tx-text-3);
   color: var(--tx-text);
+}
+.rec-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.rec-btn:disabled:hover {
+  background: transparent;
+  border-color: var(--tx-border);
+  color: var(--tx-text-2);
 }
 .rec-btn.primary {
   border-color: transparent;
@@ -507,5 +631,89 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
   font-size: 11px;
   white-space: nowrap;
+}
+
+.rec-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--tx-border);
+  border-radius: var(--tx-radius-md);
+  background: var(--tx-panel);
+}
+.rec-summary-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rec-summary-title {
+  color: var(--tx-accent);
+  font-size: 12px;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+.rec-summary-state {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--tx-text-3);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rec-summary-state.error {
+  color: var(--tx-danger);
+}
+.rec-summary-actions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.rec-summary-hint {
+  color: var(--tx-text-3);
+  font-size: 12px;
+}
+.rec-summary-body {
+  max-height: 260px;
+  overflow-y: auto;
+  color: var(--tx-text);
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.rec-summary-body :deep(h2) {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  color: var(--tx-text);
+}
+.rec-summary-body :deep(h2:first-child) {
+  margin-top: 0;
+}
+.rec-summary-body :deep(p) {
+  margin: 4px 0;
+}
+.rec-summary-body :deep(ul),
+.rec-summary-body :deep(ol) {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.rec-summary-body :deep(code) {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--tx-fill);
+  font-size: 11px;
+}
+.rec-summary-body :deep(pre) {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--tx-border);
+  border-radius: var(--tx-radius-xs);
+  background: var(--tx-fill);
+  overflow-x: auto;
+}
+.rec-summary-body :deep(pre code) {
+  padding: 0;
+  background: transparent;
 }
 </style>

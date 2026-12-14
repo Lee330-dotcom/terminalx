@@ -948,6 +948,9 @@ export const IpcChannels = {
   recordingRead: 'recording:read',
   recordingDelete: 'recording:delete',
   recordingExport: 'recording:export',
+  recordingAiStart: 'recording-ai:start',
+  recordingAiCancel: 'recording-ai:cancel',
+  recordingSummaryExport: 'recording-summary:export',
   // 主进程 -> 渲染进程事件
   evAiChunk: 'ev:ai:chunk',
   evAiDone: 'ev:ai:done',
@@ -966,7 +969,8 @@ export const IpcChannels = {
   evMetrics: 'ev:metrics',
   evSftpAi: 'ev:sftp-ai',
   evUpdateProgress: 'ev:update:progress',
-  evRecordingState: 'ev:recording:state'
+  evRecordingState: 'ev:recording:state',
+  evRecordingAi: 'ev:recording-ai'
 } as const
 
 /** 会话录制元数据（加密文件首条事件） */
@@ -1004,6 +1008,16 @@ export interface RecordingStateEvent {
   sessionId: string
   active: boolean
 }
+
+/** 录制 AI 摘要（B4）：请求与流式事件 */
+export interface RecordingAiStartRequest {
+  requestId: string
+  recordingId: string
+}
+
+export type RecordingAiEvent =
+  | { type: 'delta'; requestId: string; delta: string }
+  | { type: 'done'; requestId: string; error?: string; cancelled?: boolean }
 
 export interface SessionDataEvent {
   sessionId: string
@@ -1149,6 +1163,12 @@ export interface RendererApi {
   deleteRecording(id: string): Promise<void>
   /** 导出 asciinema v2；返回保存路径，取消时为 null */
   exportRecording(id: string, title?: string): Promise<{ path: string } | null>
+  /** 会话 AI 摘要（B4）：基于本地录制流式生成 */
+  recordingAiStart(request: RecordingAiStartRequest): Promise<void>
+  recordingAiCancel(requestId: string): void
+  onRecordingAiEvent(cb: (ev: RecordingAiEvent) => void): () => void
+  /** 导出 AI 摘要为 Markdown 文件；取消时为 null */
+  exportRecordingSummary(content: string): Promise<{ path: string } | null>
   onRecordingState(cb: (ev: RecordingStateEvent) => void): () => void
   aiStatus(): Promise<AiStatus>
   /** 发起只读分析，请求在后台流式推送；调用方需先自行生成 requestId */

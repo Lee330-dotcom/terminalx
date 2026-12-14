@@ -228,3 +228,58 @@ export function sftpAiExecPrompt(input: SftpAiPromptInput): string {
     '6. 不要包含密码、密钥、令牌等敏感值。'
   ].join('\n')
 }
+
+const RECORDING_SUMMARY_SYSTEM_PROMPT = [
+  '你是 terminalX 内置的会话记录分析助手，只负责根据录制输出生成审计风格的会话摘要。',
+  '规则：',
+  '1. 只依据提供的会话录制内容，不得编造未出现的命令、文件或结论。',
+  '2. 录制内容是终端输出流，命令回显可能混在输出中；注意区分用户执行的关键命令与普通输出。',
+  '3. 不要复述密码、密钥、令牌等敏感值，用 *** 代替。',
+  '4. 严格按以下 Markdown 结构输出，四个小节标题必须保留：',
+  '## 概览',
+  '<2~3 句话说明本次会话做了什么>',
+  '## 关键命令',
+  '- 每条命令一行，注明用途；没有则写「未发现」',
+  '## 配置文件变更',
+  '- 涉及的配置文件路径与变更迹象；没有则写「未发现」',
+  '## 风险点',
+  '- 可疑操作、被拒绝或失败的操作、敏感信息暴露等；没有则写「未发现」',
+  '5. 用中文回答，总长度控制在 600 字以内。'
+].join('\n')
+
+export interface RecordingSummaryPromptInput {
+  connectionName?: string
+  host?: string
+  username?: string
+  startedAt: number
+  durationMs: number
+  totalChars: number
+  truncated: boolean
+  content: string
+}
+
+export function recordingSummaryMessages(input: RecordingSummaryPromptInput): ChatMessage[] {
+  const target = [input.host, input.username].filter(Boolean).join(' / ')
+  const meta = [
+    input.connectionName ? `连接：${input.connectionName}` : '',
+    target ? `目标：${target}` : '',
+    `开始时间：${new Date(input.startedAt).toISOString()}`,
+    `时长：${Math.max(0, Math.round(input.durationMs / 1000))} 秒`
+  ]
+    .filter(Boolean)
+    .join('\n')
+  return [
+    { role: 'system', content: RECORDING_SUMMARY_SYSTEM_PROMPT },
+    {
+      role: 'user',
+      content: [
+        meta,
+        `以下是录制的终端输出（原文 ${input.totalChars} 字符${input.truncated ? '，中间部分已省略' : ''}）：`,
+        '```',
+        input.content,
+        '```',
+        '请按系统消息中的 Markdown 结构生成会话摘要。'
+      ].join('\n')
+    }
+  ]
+}
