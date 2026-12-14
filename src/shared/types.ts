@@ -843,6 +843,8 @@ export const IpcChannels = {
   sftpEditSave: 'sftp:edit-save',
   sftpDirSize: 'sftp:dir-size',
   localFsList: 'local:fs-list',
+  zmodemChooseDir: 'zmodem:choose-dir',
+  zmodemSaveFile: 'zmodem:save-file',
   sftpSearch: 'sftp:search',
   sftpSearchCancel: 'sftp:search-cancel',
   transferRecordsList: 'transfer:records-list',
@@ -1094,15 +1096,15 @@ export interface RendererApi {
   /** 读取远程文本文件用于内置编辑（上限 5MB） */
   sftpEditRead(connectionId: string, path: string): Promise<SftpEditContent>
   /** 备份原文件后以临时文件 + rename 原子回写 */
-  sftpEditSave(
-    connectionId: string,
-    path: string,
-    content: string
-  ): Promise<SftpEditSaveResult>
+  sftpEditSave(connectionId: string, path: string, content: string): Promise<SftpEditSaveResult>
   /** 递归统计远程目录总大小与文件/目录数量 */
   sftpDirSize(connectionId: string, path: string): Promise<SftpDirSizeResult>
   /** 浏览本机目录（只读）；缺省为 Home 目录 */
   localFsList(dir?: string): Promise<LocalFsListResult>
+  /** ZMODEM 接收前选择保存目录（缺省为系统下载目录），取消返回 null */
+  chooseZmodemDir(defaultDir?: string): Promise<string | null>
+  /** 把 ZMODEM 接收的分块写入所选目录，返回最终落盘路径 */
+  saveZmodemFile(dir: string, name: string, chunks: Uint8Array[]): Promise<{ path: string }>
   /** 按名称递归搜索远程目录树，返回 searchId；结果通过 onSftpSearch 推送 */
   sftpSearch(connectionId: string, root: string, keyword: string): Promise<string>
   sftpSearchCancel(searchId: string): Promise<void>

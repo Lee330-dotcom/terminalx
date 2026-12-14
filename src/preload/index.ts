@@ -133,6 +133,9 @@ const api: RendererApi = {
   sftpDirSize: (connectionId, path) =>
     ipcRenderer.invoke(IpcChannels.sftpDirSize, connectionId, path),
   localFsList: (dir) => ipcRenderer.invoke(IpcChannels.localFsList, dir),
+  chooseZmodemDir: (defaultDir) => ipcRenderer.invoke(IpcChannels.zmodemChooseDir, defaultDir),
+  saveZmodemFile: (dir, name, chunks) =>
+    ipcRenderer.invoke(IpcChannels.zmodemSaveFile, dir, name, chunks),
   sftpSearch: (connectionId, root, keyword) =>
     ipcRenderer.invoke(IpcChannels.sftpSearch, connectionId, root, keyword),
   sftpSearchCancel: (searchId) => ipcRenderer.invoke(IpcChannels.sftpSearchCancel, searchId),

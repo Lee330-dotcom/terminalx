@@ -517,6 +517,21 @@ const zhCN: Record<string, string> = {
   'transfer.concurrency': '同时传输数',
   'transfer.concurrencyDesc': '同时进行的上传/下载任务数，默认 2，可设置 1 ~ 4。',
 
+  // ZMODEM（rz / sz）
+  'zmodem.pendingSendTitle': '远端等待接收文件（rz）',
+  'zmodem.pendingSendHint': '选择本地文件后通过 ZMODEM 发送到远端当前目录',
+  'zmodem.pendingReceiveTitle': '远端请求发送文件（sz）',
+  'zmodem.pendingReceiveHint': '选择保存位置后开始接收',
+  'zmodem.chooseFiles': '选择文件并发送',
+  'zmodem.chooseDir': '选择保存位置并接收',
+  'zmodem.sending': '正在发送',
+  'zmodem.receiving': '正在接收',
+  'zmodem.done': '传输完成',
+  'zmodem.savedTo': '已保存到 {path}',
+  'zmodem.canceled': '已取消',
+  'zmodem.failed': '传输失败',
+  'zmodem.inputPaused': '传输期间键盘输入已暂停',
+
   // AI 只读分析
   'ai.provider': '模型服务',
   'ai.providerDesc': '支持 OpenAI 兼容接口（官方、内网中转或公司网关均可）',
@@ -1450,6 +1465,21 @@ const enUS: Record<string, string> = {
   'transfer.concurrency': 'Concurrent transfers',
   'transfer.concurrencyDesc':
     'Number of simultaneous upload/download tasks. Default 2, allowed range 1 - 4.',
+
+  // ZMODEM (rz / sz)
+  'zmodem.pendingSendTitle': 'Remote is waiting to receive (rz)',
+  'zmodem.pendingSendHint': 'Pick local files to send to the remote current directory',
+  'zmodem.pendingReceiveTitle': 'Remote wants to send a file (sz)',
+  'zmodem.pendingReceiveHint': 'Pick a folder to start receiving',
+  'zmodem.chooseFiles': 'Choose files & send',
+  'zmodem.chooseDir': 'Choose folder & receive',
+  'zmodem.sending': 'Sending',
+  'zmodem.receiving': 'Receiving',
+  'zmodem.done': 'Transfer complete',
+  'zmodem.savedTo': 'Saved to {path}',
+  'zmodem.canceled': 'Canceled',
+  'zmodem.failed': 'Transfer failed',
+  'zmodem.inputPaused': 'Keyboard input is paused during transfer',
 
   // AI analysis
   'ai.provider': 'Model Service',

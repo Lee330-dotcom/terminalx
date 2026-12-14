@@ -11,6 +11,8 @@ import { executeSnippet } from '../snippets/execute'
 import { t } from '../i18n'
 import { onThemeChange, themeTokensOrDefault } from '../theme'
 import { buildSearchDecorations, buildXtermTheme } from '../theme/xtermTheme'
+import { ZmodemClient, ZmodemState } from '../utils/zmodem'
+import ZmodemOverlay from './ZmodemOverlay.vue'
 import '@xterm/xterm/css/xterm.css'
 
 const props = defineProps<{ sessionId: string; interactive?: boolean }>()
@@ -143,6 +145,64 @@ let unsubTheme: (() => void) | null = null
 let resizeObserver: ResizeObserver | null = null
 let lastMouse = { x: 0, y: 0 }
 
+// ---- ZMODEM（rz / sz）----
+const zmodemState = ref<ZmodemState | null>(null)
+let zmodem: ZmodemClient | null = null
+let zmodemClearTimer: ReturnType<typeof setTimeout> | null = null
+const ZMODEM_SAVE_DIR_KEY = 'terminalx.zmodemSaveDir'
+
+function pickZmodemFiles(): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.multiple = true
+    input.onchange = () => resolve(Array.from(input.files ?? []))
+    input.oncancel = () => resolve([])
+    input.click()
+  })
+}
+
+async function pickZmodemSaveDir(): Promise<string | null> {
+  const last = localStorage.getItem(ZMODEM_SAVE_DIR_KEY) ?? undefined
+  const dir = await window.api.chooseZmodemDir(last)
+  if (dir) localStorage.setItem(ZMODEM_SAVE_DIR_KEY, dir)
+  return dir
+}
+
+function onZmodemState(state: ZmodemState | null): void {
+  zmodemState.value = state
+  if (zmodemClearTimer) {
+    clearTimeout(zmodemClearTimer)
+    zmodemClearTimer = null
+  }
+  if (!state) return
+  if (state.phase === 'pending-send' || state.phase === 'pending-receive') {
+    inputBuffer.value = ''
+    selectedHintIndex.value = 0
+  } else if (state.phase === 'done' || state.phase === 'canceled' || state.phase === 'error') {
+    zmodemClearTimer = setTimeout(() => zmodem?.clear(), state.phase === 'error' ? 5000 : 1800)
+  }
+}
+
+function onZmodemAccept(): void {
+  void zmodem?.accept()
+}
+
+function onZmodemCancel(): void {
+  zmodem?.cancel()
+}
+
+function onZmodemDismiss(): void {
+  if (
+    zmodemState.value?.phase === 'pending-send' ||
+    zmodemState.value?.phase === 'pending-receive'
+  ) {
+    zmodem?.cancel()
+  } else {
+    zmodem?.clear()
+  }
+}
+
 function refreshExplainButton(): void {
   requestAnimationFrame(() => {
     if (!term || !container.value) return
@@ -240,10 +300,22 @@ onMounted(() => {
   safeFit()
   updateHintPosition()
 
+  zmodem = new ZmodemClient({
+    writeTerminal: (bytes) => term?.write(bytes),
+    writeRemote: (bytes) => window.api.sendInput(props.sessionId, bytes),
+    pickFiles: pickZmodemFiles,
+    pickSaveDir: pickZmodemSaveDir,
+    saveFile: async (dir, name, chunks) =>
+      (await window.api.saveZmodemFile(dir, name, chunks)).path,
+    onState: onZmodemState
+  })
+
   term.onData((data) => {
     // 连接/重连过程中远端 stream 可能尚未就绪，输入会被丢弃；
     // 此时直接忽略按键，避免用户以为命令已经输入
     if (props.interactive === false) return
+    // ZMODEM 传输期间键盘输入挂起，避免二进制流与按键交叉
+    if (zmodem?.busy) return
     if (data === '\u001b[A' && commandHints.value.length > 0) {
       selectedHintIndex.value =
         (selectedHintIndex.value - 1 + commandHints.value.length) % commandHints.value.length
@@ -272,7 +344,8 @@ onMounted(() => {
 
   unsubData = window.api.onSessionData((ev) => {
     if (ev.sessionId === props.sessionId) {
-      term!.write(ev.data)
+      if (zmodem) zmodem.feed(ev.data)
+      else term!.write(ev.data)
       if (commandHints.value.length > 0) requestAnimationFrame(updateHintPosition)
     }
   })
@@ -350,6 +423,9 @@ onBeforeUnmount(() => {
   unsubTheme?.()
   unregisterSearch?.()
   searchResultSub?.dispose()
+  if (zmodemClearTimer) clearTimeout(zmodemClearTimer)
+  zmodem?.dispose()
+  zmodem = null
   container.value?.removeEventListener('mouseup', onMouseUp)
   container.value?.removeEventListener('contextmenu', onContextMenu)
   document.removeEventListener('mousedown', onDocumentMouseDown)
@@ -398,6 +474,13 @@ defineExpose({ fit: safeFit })
     >
       ✦ {{ t('terminal.aiExplain') }}
     </button>
+    <ZmodemOverlay
+      v-if="zmodemState"
+      :state="zmodemState"
+      @accept="onZmodemAccept"
+      @cancel="onZmodemCancel"
+      @dismiss="onZmodemDismiss"
+    />
     <div
       v-if="menuVisible"
       class="terminal-menu"

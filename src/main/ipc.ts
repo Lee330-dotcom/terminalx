@@ -23,6 +23,7 @@ import { applySystemSettings, applyWindowUi } from './uiSettings'
 import { buildPreview, toConnectionInputs } from './import/importService'
 import { detectShells, resolveDefaultShell } from './local/shellDiscovery'
 import { listLocalDir } from './local/localFsService'
+import { saveZmodemFile } from './zmodem/saveService'
 
 const MCP_SETTING_KEYS = ['mcpEnabled', 'mcpPort', 'mcpDisabledTools'] as const
 
@@ -238,7 +239,9 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IpcChannels.sftpTaskResume, (_e, transferId: string) =>
     ctx.sftp.resumeTask(transferId)
   )
-  ipcMain.handle(IpcChannels.sftpTaskCancel, (_e, transferId: string) => ctx.sftp.cancel(transferId))
+  ipcMain.handle(IpcChannels.sftpTaskCancel, (_e, transferId: string) =>
+    ctx.sftp.cancel(transferId)
+  )
   ipcMain.handle(IpcChannels.sftpTaskRetry, (_e, transferId: string) =>
     ctx.sftp.retryTask(transferId)
   )
@@ -357,6 +360,20 @@ export function registerIpcHandlers(ctx: AppContext): void {
       : await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
+
+  ipcMain.handle(IpcChannels.zmodemChooseDir, async (e, defaultDir?: string) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const opts = {
+      properties: ['openDirectory' as const, 'createDirectory' as const],
+      defaultPath: defaultDir || app.getPath('downloads')
+    }
+    const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
+  ipcMain.handle(
+    IpcChannels.zmodemSaveFile,
+    (_e, dir: string, name: string, chunks: Uint8Array[]) => saveZmodemFile(dir, name, chunks)
+  )
 
   // ---- 导入 ----
   ipcMain.handle(IpcChannels.importPreview, async (_e, req: ImportPreviewRequest) => {
