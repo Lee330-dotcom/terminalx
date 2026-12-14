@@ -52,7 +52,7 @@ function makeHarness(opts: MakeOptions = {}): Harness {
     get: async () => ({
       aiBaseUrl: 'http://ai.local/v1/',
       aiModel: 'test-model',
-      aiAutoExecute: opts.autoExecute ?? true
+      commandApprovalMode: opts.autoExecute === false ? 'ask' : 'auto'
     })
   }
   const vault = {
@@ -300,7 +300,7 @@ describe('AgentService', () => {
     await waitUntil(() => harness.events.some((e) => e.type === 'tool-call'))
     const call = toolCallEvent(harness.events)
     expect(call.requiresApproval).toBe(true)
-    expect(call.reason).toContain('自动执行已关闭')
+    expect(call.reason).toContain('询问模式')
     expect(harness.exec).not.toHaveBeenCalled()
     harness.ai.approve('r1', call.callId, true)
     await waitUntil(() => harness.events.some((e) => e.type === 'done'))

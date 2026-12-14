@@ -150,8 +150,9 @@ function registerTools(mcp: McpServer, ctx: AppContext, disabled: ReadonlySet<st
               ]
             }
           }
-          // 命令策略检查：防止越界执行
-          const decision = evaluateCommand(args.command)
+          // 命令策略检查：防止越界执行；确认模式由全局设置决定
+          const settings = await ctx.settings.get()
+          const decision = evaluateCommand(args.command, settings.commandApprovalMode)
           if (decision.verdict === 'reject') {
             return execErrorResult(`命令被拒绝：${decision.reason}`)
           }
@@ -160,7 +161,6 @@ function registerTools(mcp: McpServer, ctx: AppContext, disabled: ReadonlySet<st
             const conn = (await ctx.connections.listConnections()).find(
               (c) => c.id === args.connection_id
             )
-            const settings = await ctx.settings.get()
             const requestId = randomUUID()
             const approved = await ctx.commandApprovalGate.request(
               {

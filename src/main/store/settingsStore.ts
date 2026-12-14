@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto'
 import { promises as fs } from 'fs'
-import { LocalShellConfig, Settings, ThemeMode } from '@shared/types'
+import { CommandApprovalMode, LocalShellConfig, Settings, ThemeMode } from '@shared/types'
 import { isDarkColor } from '@shared/color'
 import { writeJsonAtomic } from './jsonFile'
 
@@ -16,9 +16,22 @@ export const TRANSFER_SIZE_LIMIT_RANGE = { min: 100, max: 8192 } as const
 export const DEFAULT_MCP_CONFIRM_TIMEOUT_MS = 120_000
 /** 确认超时允许范围（毫秒） */
 export const MCP_CONFIRM_TIMEOUT_RANGE = { min: 5_000, max: 600_000 } as const
+/** 命令确认模式默认值：只读白名单自动执行，写命令弹窗确认 */
+export const DEFAULT_COMMAND_APPROVAL_MODE: CommandApprovalMode = 'auto'
 
-/** 旧版设置：followSystemTheme 布尔已由 themeMode 三态取代。 */
-type LegacySettings = Partial<Settings> & { followSystemTheme?: boolean }
+/** 旧版设置：followSystemTheme 布尔已由 themeMode 三态取代，aiAutoExecute 由 commandApprovalMode 取代。 */
+type LegacySettings = Partial<Settings> & {
+  followSystemTheme?: boolean
+  aiAutoExecute?: boolean
+}
+
+/** 确认模式只接受已知值，非法值回落到默认。
+ *  旧版 aiAutoExecute 不再迁移取值（默认 false 会让 MCP 只读命令全部弹窗），统一用新默认。 */
+export function normalizeCommandApprovalMode(value: unknown): CommandApprovalMode {
+  return value === 'auto' || value === 'ask' || value === 'full'
+    ? value
+    : DEFAULT_COMMAND_APPROVAL_MODE
+}
 
 /** 界面风格只接受已知值，非法值回落到经典风格。 */
 export function normalizeUiSkin(value: unknown): Settings['uiSkin'] {
@@ -103,7 +116,7 @@ function defaultSettings(): Settings {
     language: 'zh-CN',
     aiBaseUrl: 'https://api.openai.com/v1',
     aiModel: '',
-    aiAutoExecute: false,
+    commandApprovalMode: DEFAULT_COMMAND_APPROVAL_MODE,
     transferSizeLimitMB: DEFAULT_TRANSFER_SIZE_LIMIT_MB,
     localShell: defaultLocalShellConfig()
   }
@@ -156,9 +169,11 @@ export class SettingsStore {
         mcpConfirmTimeoutMs: normalizeMcpConfirmTimeoutMs(
           parsed.mcpConfirmTimeoutMs ?? defaults.mcpConfirmTimeoutMs
         ),
+        commandApprovalMode: normalizeCommandApprovalMode(parsed.commandApprovalMode),
         localShell: normalizeLocalShellConfig(parsed.localShell ?? defaults.localShell)
-      } as Settings & { followSystemTheme?: boolean }
+      } as Settings & { followSystemTheme?: boolean; aiAutoExecute?: boolean }
       delete next.followSystemTheme
+      delete next.aiAutoExecute
       return next
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
@@ -180,6 +195,9 @@ export class SettingsStore {
     }
     if (patch.mcpConfirmTimeoutMs !== undefined) {
       next.mcpConfirmTimeoutMs = normalizeMcpConfirmTimeoutMs(patch.mcpConfirmTimeoutMs)
+    }
+    if (patch.commandApprovalMode !== undefined) {
+      next.commandApprovalMode = normalizeCommandApprovalMode(patch.commandApprovalMode)
     }
     if (patch.uiSkin !== undefined) {
       next.uiSkin = normalizeUiSkin(patch.uiSkin)
@@ -213,13 +231,15 @@ export class SettingsStore {
       mcpConfirmTimeoutMs: normalizeMcpConfirmTimeoutMs(
         parsed.mcpConfirmTimeoutMs ?? current.mcpConfirmTimeoutMs
       ),
+      commandApprovalMode: normalizeCommandApprovalMode(parsed.commandApprovalMode),
       localShell: normalizeLocalShellConfig(parsed.localShell ?? current.localShell),
       mcpToken:
         typeof parsed.mcpToken === 'string' && parsed.mcpToken.length >= 16
           ? parsed.mcpToken
           : current.mcpToken
-    } as Settings & { followSystemTheme?: boolean }
+    } as Settings & { followSystemTheme?: boolean; aiAutoExecute?: boolean }
     delete next.followSystemTheme
+    delete next.aiAutoExecute
     await writeJsonAtomic(this.file, next)
     return next
   }

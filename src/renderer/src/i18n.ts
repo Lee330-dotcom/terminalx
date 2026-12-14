@@ -439,9 +439,6 @@ const zhCN: Record<string, string> = {
   'ai.keySavedMsg': 'API Key 已保存',
   'ai.keyClearedMsg': 'API Key 已清除',
   'ai.statusFailed': '读取 AI 配置失败：{err}',
-  'ai.autoExecute': '允许自动执行只读命令',
-  'ai.autoExecuteDesc':
-    '开启后，只读白名单命令（如 ls、cat、docker ps）直接执行；写操作、未知命令与敏感路径仍需逐条确认。',
   'ai.history': '历史',
   'ai.newChat': '新对话',
   'ai.historyTitle': '对话历史',
@@ -560,6 +557,12 @@ const zhCN: Record<string, string> = {
   'mcp.tokenCopied': 'token 已复制',
   'mcp.confirmTimeout': '写命令确认超时',
   'mcp.confirmTimeoutDesc': 'MCP 执行写命令时弹窗等待用户确认的上限（毫秒）；超时按拒绝处理',
+  'mcp.approvalMode': '命令确认模式',
+  'mcp.approvalModeDesc':
+    '自动：只读命令直接执行、写命令弹窗确认；询问：每条命令都弹窗确认；完全：所有命令直接执行不再确认（请谨慎使用）',
+  'mcp.approvalAuto': '自动',
+  'mcp.approvalAsk': '询问',
+  'mcp.approvalFull': '完全',
   'mcpConfirm.title': 'MCP 命令执行确认',
   'mcpConfirm.intro': '外部 MCP 客户端请求执行一条需要人工确认的命令：',
   'mcpConfirm.command': '命令',
@@ -1059,9 +1062,6 @@ const enUS: Record<string, string> = {
   'ai.keySavedMsg': 'API key saved',
   'ai.keyClearedMsg': 'API key cleared',
   'ai.statusFailed': 'Failed to read AI settings: {err}',
-  'ai.autoExecute': 'Allow automatic read-only commands',
-  'ai.autoExecuteDesc':
-    'When enabled, whitelisted read-only commands (ls, cat, docker ps…) run directly; writes, unknown commands and sensitive paths still require approval.',
   'ai.history': 'History',
   'ai.newChat': 'New chat',
   'ai.historyTitle': 'Chat History',
@@ -1180,6 +1180,12 @@ const enUS: Record<string, string> = {
   'mcp.confirmTimeout': 'Write-command confirm timeout',
   'mcp.confirmTimeoutDesc':
     'How long (ms) the confirmation dialog waits before treating a write command as rejected',
+  'mcp.approvalMode': 'Command approval mode',
+  'mcp.approvalModeDesc':
+    'Auto: read-only commands run directly, writes ask first; Ask: every command asks first; Full: all commands run without asking (use with caution)',
+  'mcp.approvalAuto': 'Auto',
+  'mcp.approvalAsk': 'Ask',
+  'mcp.approvalFull': 'Full',
   'mcpConfirm.title': 'Confirm MCP Command Execution',
   'mcpConfirm.intro': 'An external MCP client requested a command that needs confirmation:',
   'mcpConfirm.command': 'Command',

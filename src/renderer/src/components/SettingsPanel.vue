@@ -22,6 +22,7 @@ import {
   AiDiagnoseResult,
   AiDiagnoseVerdict,
   AppInfo,
+  CommandApprovalMode,
   LocalShellCandidate,
   LocalShellConfig,
   Settings,
@@ -112,6 +113,15 @@ const toolGroups = [
 ]
 
 const changelog = [
+  {
+    version: 'v1.4.0',
+    date: '2026-12-14',
+    items: [
+      '命令确认模式：自动 / 询问 / 完全三档，MCP 与 AI 助手共用',
+      '修复隐藏标签页下终端上报假列宽导致的提示符残行',
+      '修复纸墨/深空皮肤下服务器列表无法滚动'
+    ]
+  },
   {
     version: 'v1.3.1',
     date: '2026-12-10',
@@ -1104,6 +1114,24 @@ onUnmounted(() => {
               </div>
               <div class="setting-row">
                 <div>
+                  <div class="setting-label">{{ t('mcp.approvalMode') }}</div>
+                  <div class="setting-desc">{{ t('mcp.approvalModeDesc') }}</div>
+                </div>
+                <SettingsSegmented
+                  :model-value="settings.commandApprovalMode"
+                  :ariaLabel="t('mcp.approvalMode')"
+                  :options="[
+                    { value: 'auto', label: t('mcp.approvalAuto') },
+                    { value: 'ask', label: t('mcp.approvalAsk') },
+                    { value: 'full', label: t('mcp.approvalFull') }
+                  ]"
+                  @update:model-value="
+                    (v) => save({ commandApprovalMode: v as CommandApprovalMode })
+                  "
+                />
+              </div>
+              <div class="setting-row">
+                <div>
                   <div class="setting-label">{{ t('mcp.confirmTimeout') }}</div>
                   <div class="setting-desc">{{ t('mcp.confirmTimeoutDesc') }}</div>
                 </div>
@@ -1214,16 +1242,6 @@ onUnmounted(() => {
               </div>
               <div v-if="aiModelsError" class="models-error">
                 {{ t('ai.modelsFailed', { err: aiModelsError }) }}
-              </div>
-              <div class="setting-row">
-                <div>
-                  <div class="setting-label">{{ t('ai.autoExecute') }}</div>
-                  <div class="setting-desc">{{ t('ai.autoExecuteDesc') }}</div>
-                </div>
-                <el-switch
-                  :model-value="settings.aiAutoExecute"
-                  @change="(v) => save({ aiAutoExecute: v as boolean })"
-                />
               </div>
             </SettingsGroup>
 

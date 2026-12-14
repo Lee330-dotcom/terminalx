@@ -126,3 +126,29 @@ describe('commandPolicy 直接拒绝', () => {
     expect(evaluateCommand('cat "unclosed').reason).toContain('引号')
   })
 })
+
+describe('commandPolicy 确认模式', () => {
+  it('ask 模式把只读命令转为确认', () => {
+    const decision = evaluateCommand('ls -la', 'ask')
+    expect(decision.verdict).toBe('confirm')
+    expect(decision.reason).toContain('询问模式')
+    expect(evaluateCommand('mkdir /tmp/x', 'ask').verdict).toBe('confirm')
+  })
+
+  it('full 模式把写命令转为直接执行并保留风险等级', () => {
+    const decision = evaluateCommand('mkdir /tmp/x', 'full')
+    expect(decision.verdict).toBe('auto')
+    expect(decision.reason).toContain('完全模式')
+    const risky = evaluateCommand('rm -rf /', 'full')
+    expect(risky.verdict).toBe('auto')
+    expect(risky.risk).toBe('high')
+  })
+
+  it('结构非法命令在 ask/full 模式下仍被拒绝', () => {
+    for (const mode of ['ask', 'full'] as const) {
+      expect(evaluateCommand('ls\nls', mode).verdict).toBe('reject')
+      expect(evaluateCommand('cat "unclosed', mode).verdict).toBe('reject')
+      expect(evaluateCommand('', mode).verdict).toBe('reject')
+    }
+  })
+})

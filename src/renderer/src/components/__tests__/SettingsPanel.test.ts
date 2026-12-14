@@ -28,7 +28,7 @@ const SETTINGS: Settings = {
   language: 'zh-CN',
   aiBaseUrl: 'http://127.0.0.1:8123/v1',
   aiModel: 'gpt-4o-mini',
-  aiAutoExecute: false,
+  commandApprovalMode: 'auto',
   transferSizeLimitMB: 1024,
   localShell: { shell: '', args: [], cwd: '', env: {} }
 }

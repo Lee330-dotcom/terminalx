@@ -1,4 +1,4 @@
-import { CommandRiskLevel } from '@shared/types'
+import { CommandApprovalMode, CommandRiskLevel } from '@shared/types'
 
 export type CommandVerdict = 'auto' | 'confirm' | 'reject'
 
@@ -531,8 +531,27 @@ function riskOf(command: string): CommandRiskLevel {
 /**
  * 判定命令属于自动执行、人工确认还是直接拒绝。
  * 该函数在主进程执行，渲染进程与模型都无法绕过。
+ *
+ * mode 在此之上做三档变换（拒绝类判定不受影响）：
+ * - auto：只读白名单自动执行，写命令确认
+ * - ask：所有可执行命令都转人工确认
+ * - full：所有可执行命令直接执行，不再确认
  */
-export function evaluateCommand(raw: string): CommandDecision {
+export function evaluateCommand(
+  raw: string,
+  mode: CommandApprovalMode = 'auto'
+): CommandDecision {
+  const decision = evaluateStrict(raw)
+  if (mode === 'ask' && decision.verdict === 'auto') {
+    return { ...decision, verdict: 'confirm', reason: '询问模式：每条命令都需人工确认' }
+  }
+  if (mode === 'full' && decision.verdict === 'confirm') {
+    return { ...decision, verdict: 'auto', reason: `完全模式直接执行：${decision.reason}` }
+  }
+  return decision
+}
+
+function evaluateStrict(raw: string): CommandDecision {
   const command = raw.trim()
   if (!command) return { verdict: 'reject', risk: 'unknown', reason: '命令为空' }
   if (/[\r\n]/.test(raw)) {

@@ -441,7 +441,8 @@ export class AgentService {
       await this.rejectToolCall(run, call.id, command, purpose, history, '工具参数缺少 command。')
       return
     }
-    const decision = evaluateCommand(command)
+    const settings = await this.deps.settings.get()
+    const decision = evaluateCommand(command, settings.commandApprovalMode)
     if (decision.verdict === 'reject') {
       this.sink.emit({
         type: 'tool-call',
@@ -461,13 +462,8 @@ export class AgentService {
       })
       return
     }
-    const settings = await this.deps.settings.get()
-    const requiresApproval = decision.verdict === 'confirm' || !settings.aiAutoExecute
-    const reason = !settings.aiAutoExecute
-      ? '自动执行已关闭，所有命令都需要确认'
-      : decision.verdict === 'confirm'
-        ? decision.reason
-        : undefined
+    const requiresApproval = decision.verdict === 'confirm'
+    const reason = decision.verdict === 'confirm' ? decision.reason : undefined
     this.sink.emit({
       type: 'tool-call',
       requestId: run.requestId,

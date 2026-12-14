@@ -89,7 +89,16 @@ const currentScope = computed(() =>
   aiStore.panelTab === 'analysis' ? aiStore.scope : (connectedTab.value?.title ?? '')
 )
 
-const autoExecuteEnabled = computed(() => settingsStore.settings?.aiAutoExecute === true)
+const approvalModeHint = computed(() => {
+  switch (settingsStore.settings?.commandApprovalMode) {
+    case 'ask':
+      return '每条命令执行前需确认'
+    case 'full':
+      return '所有命令直接执行，无需确认'
+    default:
+      return '只读命令自动执行 · 写操作需确认'
+  }
+})
 const analysisHtml = computed(() => renderMarkdown(aiStore.text))
 
 const RISK_LABELS: Record<CommandRisk, string> = {
@@ -534,7 +543,7 @@ function outputText(item: ChatTimelineItem): string {
     </footer>
     <footer v-else class="ai-footer">
       <span class="ai-readonly">
-        {{ autoExecuteEnabled ? '只读命令自动执行 · 写操作需确认' : '每条命令执行前需确认' }}
+        {{ approvalModeHint }}
       </span>
       <div class="ai-actions">
         <el-button size="small" @click="openHistory">{{ t('ai.history') }}</el-button>

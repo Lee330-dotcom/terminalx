@@ -626,7 +626,7 @@ async function prepareAssistantSession(
       await api.updateSettings({
         aiBaseUrl: baseUrl,
         aiModel: 'mock-model',
-        aiAutoExecute: true
+        commandApprovalMode: 'auto'
       })
       await api.setAiKey('sk-e2e-key')
     },
@@ -853,7 +853,7 @@ describe('AI 全自动助手（真实 Electron + mock OpenAI tools）', () => {
         await api.updateSettings({
           aiBaseUrl: baseUrl,
           aiModel: 'mock-model',
-          aiAutoExecute: true
+          commandApprovalMode: 'auto'
         })
         await api.setAiKey('sk-e2e-key')
       },
@@ -979,7 +979,7 @@ describe('AI 对话历史（真实 Electron）', () => {
         await api.updateSettings({
           aiBaseUrl: baseUrl,
           aiModel: 'mock-model',
-          aiAutoExecute: true
+          commandApprovalMode: 'auto'
         })
         await api.setAiKey('sk-e2e-key')
       },

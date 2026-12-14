@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createServer } from 'net'
 import { McpService, truncateExecOutput } from '../mcpService'
 import { ExecCommandResult, McpCommandConfirm } from '@shared/types'
-
 async function getFreePort(): Promise<number> {
   return new Promise((resolvePromise, reject) => {
     const srv = createServer()
@@ -35,7 +34,8 @@ const approval = {
   requests: [] as McpCommandConfirm[],
   /** 依次消费；耗尽后默认批准 */
   decisions: [] as boolean[],
-  execCount: 0
+  execCount: 0,
+  mode: 'auto' as 'auto' | 'ask' | 'full'
 }
 
 function makeCtx(port: number): unknown {
@@ -45,7 +45,8 @@ function makeCtx(port: number): unknown {
         mcpEnabled: true,
         mcpPort: port,
         mcpToken: TOKEN,
-        mcpConfirmTimeoutMs: 120000
+        mcpConfirmTimeoutMs: 120000,
+        commandApprovalMode: approval.mode
       })
     },
     commandApprovalGate: {
@@ -129,6 +130,7 @@ describe('McpService Streamable HTTP + Bearer 鉴权', () => {
     approval.requests = []
     approval.decisions = []
     approval.execCount = 0
+    approval.mode = 'auto'
     port = await getFreePort()
     service = new McpService(makeCtx(port) as never)
     await service.start()
@@ -264,6 +266,29 @@ describe('McpService Streamable HTTP + Bearer 鉴权', () => {
       command: 'cat /tmp/test'
     })) as { result?: { content?: { text: string }[] } }
     expect(json.result?.content?.[0].text).toContain('stdout:cat /tmp/test')
+    expect(approval.requests).toHaveLength(0)
+    expect(approval.execCount).toBe(1)
+  })
+
+  it('ask 模式下只读命令也经确认闸门', async () => {
+    approval.mode = 'ask'
+    const json = (await callTool('exec_command', {
+      connection_id: 'c1',
+      command: 'cat /tmp/test'
+    })) as { result?: { content?: { text: string }[] } }
+    expect(json.result?.content?.[0].text).toContain('stdout:cat /tmp/test')
+    expect(approval.requests).toHaveLength(1)
+    expect(approval.requests[0].reason).toContain('询问模式')
+    expect(approval.execCount).toBe(1)
+  })
+
+  it('full 模式下写命令直接执行，不弹确认', async () => {
+    approval.mode = 'full'
+    const json = (await callTool('exec_command', {
+      connection_id: 'c1',
+      command: 'mkdir /tmp/x'
+    })) as { result?: { content?: { text: string }[] } }
+    expect(json.result?.content?.[0].text).toContain('stdout:mkdir /tmp/x')
     expect(approval.requests).toHaveLength(0)
     expect(approval.execCount).toBe(1)
   })

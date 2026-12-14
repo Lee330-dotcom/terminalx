@@ -7,6 +7,8 @@ export type AuthType = 'password' | 'privateKey'
 export type ThemeMode = 'light' | 'dark' | 'system'
 /** 界面风格：经典（现有紧凑深色风）/ 纸墨（Winc 式纸感编辑风）/ 深空（Termius 式深蓝终端风） */
 export type UiSkin = 'default' | 'winc' | 'termius'
+/** 命令确认模式：auto=只读白名单自动、写命令确认；ask=每条命令都确认；full=全部直接执行 */
+export type CommandApprovalMode = 'auto' | 'ask' | 'full'
 
 export interface ConnectionMeta {
   id: string
@@ -118,8 +120,8 @@ export interface Settings {
   aiBaseUrl: string
   /** 模型名，空串表示未配置 */
   aiModel: string
-  /** 允许助手自动执行只读白名单命令；关闭时所有命令都需要确认 */
-  aiAutoExecute: boolean
+  /** MCP 与 AI 助手执行命令的确认模式 */
+  commandApprovalMode: CommandApprovalMode
   /** 单文件传输大小上限（MB），超过该大小的文件会被拒绝传输 */
   transferSizeLimitMB: number
   /** 本地终端（local shell）启动配置 */
