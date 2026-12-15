@@ -1,10 +1,22 @@
 import { randomUUID } from 'crypto'
-import { AiChatEvent, AiChatStartRequest, AiChatToolResult, ExecCommandResult } from '@shared/types'
+import {
+  AiChatEvent,
+  AiChatStartRequest,
+  AiChatToolResult,
+  ExecCommandResult,
+  McpToolResultInfo
+} from '@shared/types'
 import { ConnectionStore } from '../store/connectionStore'
 import { CredentialVault } from '../store/credentialVault'
 import { SettingsStore } from '../store/settingsStore'
 import { SessionManager } from '../ssh/sessionManager'
 import { truncateExecOutput } from '../mcp/mcpService'
+import {
+  ExternalMcpTool,
+  McpClientToolProvider,
+  sanitizeArgsForAudit,
+  summarizeAuditText
+} from '../mcp/mcpClientManager'
 import { evaluateCommand, learnFromApproval, learnFromRejection } from './commandPolicy'
 import { resolveModelConfig, ResolvedModelConfig } from './modelConfig'
 import { agentSystemPrompt } from './prompts'
@@ -12,10 +24,14 @@ import { agentSystemPrompt } from './prompts'
 export const MAX_TOOL_STEPS = 8
 export const AGENT_EXEC_TIMEOUT_MS = 60_000
 export const MODEL_TIMEOUT_MS = 120_000
+/** 单次请求合并的外部 MCP 工具上限 */
+export const MAX_EXTERNAL_TOOLS = 64
 
 const MAX_HISTORY_MESSAGES = 60
 const MAX_ERROR_BODY = 500
 const APPROVAL_POLL_MS = 1_500
+const MCP_TOOL_NAME_MAX = 64
+const MCP_ARGS_DISPLAY_MAX = 4000
 
 export interface AgentToolCall {
   id: string
@@ -40,6 +56,8 @@ export interface AgentServiceDeps {
   sessions: SessionManager
   connections: ConnectionStore
   exec(connectionId: string, command: string, timeoutMs: number): Promise<ExecCommandResult>
+  /** 外部 MCP 工具提供方（C1）；缺省时仅提供内置 execute_command */
+  mcpClients?: McpClientToolProvider
 }
 
 export interface AgentEventSink {
@@ -194,6 +212,87 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
+interface ExternalToolBinding {
+  functionName: string
+  tool: ExternalMcpTool
+}
+
+interface ExternalToolSet {
+  bindings: ExternalToolBinding[]
+  byFunctionName: Map<string, ExternalToolBinding>
+}
+
+interface FunctionToolDef {
+  type: 'function'
+  function: {
+    name: string
+    description: string
+    parameters: Record<string, unknown>
+  }
+}
+
+function truncateText(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text
+}
+
+/** 审计用参数：合法 JSON 对象脱敏后落盘，非法内容按原文截断。 */
+function auditArgsFromRaw(raw: string): unknown {
+  const text = raw?.trim() ?? ''
+  if (!text) return {}
+  try {
+    const parsed = JSON.parse(text) as unknown
+    if (parsed && typeof parsed === 'object') return parsed
+  } catch {
+    // 非法 JSON：按原始文本截断
+  }
+  return truncateText(text, 1000)
+}
+
+function parseExternalArguments(raw: string): {
+  args: Record<string, unknown> | null
+  error?: string
+} {
+  const text = raw?.trim() ?? ''
+  if (!text) return { args: {} }
+  try {
+    const value = JSON.parse(text) as unknown
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { args: null, error: '工具参数必须是 JSON 对象' }
+    }
+    return { args: value as Record<string, unknown> }
+  } catch {
+    return { args: null, error: '工具参数不是合法 JSON' }
+  }
+}
+
+/** 外部工具函数名清洗：仅保留 [A-Za-z0-9_-]，限 64 字符，冲突加 _2/_3 后缀。 */
+export function buildExternalToolSet(tools: ExternalMcpTool[]): ExternalToolSet {
+  const bindings: ExternalToolBinding[] = []
+  const used = new Set<string>(['execute_command'])
+  for (const tool of tools) {
+    if (bindings.length >= MAX_EXTERNAL_TOOLS) break
+    const sanitized = tool.toolName.replace(/[^A-Za-z0-9_-]/g, '_')
+    const base = `mcp__${tool.serverId}__${sanitized}`.slice(0, MCP_TOOL_NAME_MAX)
+    if (!base) continue
+    let functionName = base
+    if (used.has(functionName)) {
+      let n = 2
+      while (true) {
+        const suffix = `_${n}`
+        functionName = `${base.slice(0, MCP_TOOL_NAME_MAX - suffix.length)}${suffix}`
+        if (!used.has(functionName)) break
+        n++
+      }
+    }
+    used.add(functionName)
+    bindings.push({ functionName, tool })
+  }
+  return {
+    bindings,
+    byFunctionName: new Map(bindings.map((binding) => [binding.functionName, binding]))
+  }
+}
+
 function formatToolResult(result: AiChatToolResult): string {
   return JSON.stringify(
     {
@@ -331,7 +430,17 @@ export class AgentService {
         this.throwIfAborted(run)
         this.assertSessionConnected(run)
         const toolsEnabled = steps < MAX_TOOL_STEPS
-        const turn = await this.requestModel(run, config, history, toolsEnabled)
+        const externalSet: ExternalToolSet = toolsEnabled
+          ? buildExternalToolSet(await this.loadExternalTools())
+          : { bindings: [], byFunctionName: new Map() }
+        this.throwIfAborted(run)
+        const turn = await this.requestModel(
+          run,
+          config,
+          history,
+          toolsEnabled,
+          externalSet.bindings
+        )
         this.throwIfAborted(run)
         history.push({
           role: 'assistant',
@@ -348,19 +457,32 @@ export class AgentService {
         }
         for (const call of turn.toolCalls) {
           this.throwIfAborted(run)
+          const binding = externalSet.byFunctionName.get(call.function.name)
           if (!toolsEnabled || steps >= MAX_TOOL_STEPS) {
             const reason = `已达到本次任务 ${MAX_TOOL_STEPS} 次命令上限，未执行`
-            const args = parseToolArguments(call.function.arguments)
-            this.sink.emit({
-              type: 'tool-call',
-              requestId: run.requestId,
-              callId: call.id,
-              command: args.command ?? '',
-              purpose: args.purpose ?? '',
-              risk: 'unknown',
-              requiresApproval: false,
-              reason
-            })
+            if (binding) {
+              this.emitMcpToolCall(run, call.id, binding, call.function.arguments, false, reason)
+              await this.recordMcpAudit(
+                binding,
+                auditArgsFromRaw(call.function.arguments),
+                'rejected',
+                false,
+                0,
+                reason
+              )
+            } else {
+              const args = parseToolArguments(call.function.arguments)
+              this.sink.emit({
+                type: 'tool-call',
+                requestId: run.requestId,
+                callId: call.id,
+                command: args.command ?? '',
+                purpose: args.purpose ?? '',
+                risk: 'unknown',
+                requiresApproval: false,
+                reason
+              })
+            }
             this.sink.emit({
               type: 'tool-result',
               requestId: run.requestId,
@@ -372,7 +494,11 @@ export class AgentService {
             continue
           }
           steps++
-          await this.handleToolCall(run, call, history)
+          if (binding) {
+            await this.handleMcpToolCall(run, call, binding, history)
+          } else {
+            await this.handleToolCall(run, call, history)
+          }
         }
         if (!toolsEnabled) break
         if (steps >= MAX_TOOL_STEPS && !limitAnnounced) {
@@ -494,6 +620,200 @@ export class AgentService {
     await this.executeTool(run, call.id, command, history)
   }
 
+  private async loadExternalTools(): Promise<ExternalMcpTool[]> {
+    const provider = this.deps.mcpClients
+    if (!provider) return []
+    try {
+      const tools = await provider.listTools()
+      return Array.isArray(tools) ? tools.slice(0, MAX_EXTERNAL_TOOLS) : []
+    } catch {
+      return []
+    }
+  }
+
+  private externalToolDef(binding: ExternalToolBinding): FunctionToolDef {
+    return {
+      type: 'function',
+      function: {
+        name: binding.functionName,
+        description:
+          binding.tool.description ||
+          `外部 MCP 工具 ${binding.tool.toolName}（服务：${binding.tool.serverName}）`,
+        parameters: binding.tool.inputSchema
+      }
+    }
+  }
+
+  private emitMcpToolCall(
+    run: RunState,
+    callId: string,
+    binding: ExternalToolBinding,
+    rawArgs: string,
+    requiresApproval: boolean,
+    reason?: string
+  ): void {
+    this.sink.emit({
+      type: 'tool-call',
+      requestId: run.requestId,
+      callId,
+      command: '',
+      purpose: '',
+      risk: 'unknown',
+      requiresApproval,
+      reason,
+      toolKind: 'mcp',
+      mcp: {
+        serverId: binding.tool.serverId,
+        serverName: binding.tool.serverName,
+        toolName: binding.tool.toolName,
+        arguments: truncateText(rawArgs?.trim() || '{}', MCP_ARGS_DISPLAY_MAX)
+      }
+    })
+  }
+
+  private async recordMcpAudit(
+    binding: ExternalToolBinding,
+    args: unknown,
+    decision: 'approved' | 'rejected',
+    ok: boolean,
+    durationMs: number,
+    summary: string
+  ): Promise<void> {
+    const provider = this.deps.mcpClients
+    if (!provider) return
+    try {
+      await provider.recordAudit({
+        serverId: binding.tool.serverId,
+        serverName: binding.tool.serverName,
+        toolName: binding.tool.toolName,
+        args: typeof args === 'string' ? truncateText(args, 1000) : sanitizeArgsForAudit(args),
+        decision,
+        ok,
+        durationMs,
+        summary: summarizeAuditText(summary)
+      })
+    } catch {
+      // 审计写入失败不影响调用流程
+    }
+  }
+
+  private async handleMcpToolCall(
+    run: RunState,
+    call: AgentToolCall,
+    binding: ExternalToolBinding,
+    history: AgentMessage[]
+  ): Promise<void> {
+    const rawArgs = call.function.arguments ?? ''
+    const parsed = parseExternalArguments(rawArgs)
+    if (!parsed.args || parsed.error) {
+      const reason = parsed.error ?? '工具参数无效'
+      this.emitMcpToolCall(run, call.id, binding, rawArgs, false, `${reason}，未调用外部工具`)
+      await this.recordMcpAudit(
+        binding,
+        auditArgsFromRaw(rawArgs),
+        'rejected',
+        false,
+        0,
+        `参数无效：${reason}`
+      )
+      this.emitToolFailure(run, call.id, reason)
+      history.push({
+        role: 'tool',
+        tool_call_id: call.id,
+        content: `未执行：外部工具参数无效（${reason}）。`
+      })
+      return
+    }
+    const args = parsed.args
+    const reason = binding.tool.destructive
+      ? '外部 MCP 工具可能产生破坏性变更，需用户确认后调用'
+      : '外部 MCP 工具调用需用户确认后执行'
+    // 外部 MCP 工具调用一律需要用户确认，不受 commandApprovalMode 影响
+    this.emitMcpToolCall(run, call.id, binding, rawArgs, true, reason)
+    const approved = await this.waitForApproval(run, call.id)
+    if (run.abort) {
+      await this.recordMcpAudit(binding, args, 'rejected', false, 0, '用户取消，未调用')
+      this.throwIfAborted(run)
+    }
+    if (!approved) {
+      await this.recordMcpAudit(binding, args, 'rejected', false, 0, '用户拒绝调用')
+      this.sink.emit({
+        type: 'tool-result',
+        requestId: run.requestId,
+        callId: call.id,
+        ok: false,
+        rejected: true
+      })
+      history.push({
+        role: 'tool',
+        tool_call_id: call.id,
+        content: `用户拒绝调用外部工具「${binding.tool.serverName} · ${binding.tool.toolName}」。不要重复提交该调用；请说明原因或询问用户下一步。`
+      })
+      return
+    }
+    const provider = this.deps.mcpClients
+    if (!provider) {
+      const message = '外部 MCP 客户端不可用'
+      await this.recordMcpAudit(binding, args, 'approved', false, 0, message)
+      this.emitToolFailure(run, call.id, message)
+      history.push({
+        role: 'tool',
+        tool_call_id: call.id,
+        content: `外部工具调用失败：${message}。`
+      })
+      return
+    }
+    const startedAt = Date.now()
+    try {
+      const result = await provider.callTool(binding.tool.serverId, binding.tool.toolName, args)
+      const durationMs = result.durationMs ?? Date.now() - startedAt
+      const mcpResult: McpToolResultInfo = {
+        content: result.content,
+        isError: result.isError,
+        truncated: result.truncated,
+        durationMs
+      }
+      const summaryText = result.isError
+        ? `工具返回错误：${result.content || '(空输出)'}`
+        : result.content || '(空输出)'
+      await this.recordMcpAudit(binding, args, 'approved', !result.isError, durationMs, summaryText)
+      this.throwIfAborted(run)
+      this.sink.emit({
+        type: 'tool-result',
+        requestId: run.requestId,
+        callId: call.id,
+        ok: true,
+        mcpResult
+      })
+      const body = result.content.trim() ? result.content : '(空输出)'
+      const text = result.isError ? `工具返回错误：${body}` : body
+      history.push({
+        role: 'tool',
+        tool_call_id: call.id,
+        content: `${text}${result.truncated ? '\n[输出已截断]' : ''}`
+      })
+    } catch (err) {
+      if (err instanceof AgentAbortError) throw err
+      const message = errorMessage(err)
+      const durationMs = Date.now() - startedAt
+      await this.recordMcpAudit(
+        binding,
+        args,
+        'approved',
+        false,
+        durationMs,
+        `调用失败：${message}`
+      )
+      this.throwIfAborted(run)
+      this.emitToolFailure(run, call.id, message)
+      history.push({
+        role: 'tool',
+        tool_call_id: call.id,
+        content: `外部工具调用失败：${message}。`
+      })
+    }
+  }
+
   private async rejectToolCall(
     run: RunState,
     callId: string,
@@ -592,7 +912,8 @@ export class AgentService {
     run: RunState,
     config: ResolvedModelConfig,
     messages: AgentMessage[],
-    toolsEnabled: boolean
+    toolsEnabled: boolean,
+    externalBindings: ExternalToolBinding[] = []
   ): Promise<AgentTurn> {
     const timer = setTimeout(() => {
       this.abortRun(run, {
@@ -609,7 +930,10 @@ export class AgentService {
         temperature: 0.2
       }
       if (toolsEnabled) {
-        body.tools = [EXEC_TOOL]
+        body.tools = [
+          EXEC_TOOL,
+          ...externalBindings.map((binding) => this.externalToolDef(binding))
+        ]
         body.tool_choice = 'auto'
       }
       const res = await fetch(`${base}/chat/completions`, {

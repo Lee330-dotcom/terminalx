@@ -9,6 +9,7 @@ import {
   IpcChannels,
   ImportApplyRequest,
   ImportPreviewRequest,
+  McpClientServerInput,
   ProbeTarget,
   RecordingAiStartRequest,
   Settings,
@@ -90,6 +91,11 @@ export function registerIpcHandlers(ctx: AppContext): void {
         console.error('MCP 服务重启失败:', err)
       })
     }
+    if ('mcpClientServers' in patch) {
+      void ctx.mcpClients.reload().catch((err) => {
+        console.error('外部 MCP 客户端重载失败:', err)
+      })
+    }
     return result
   })
   ipcMain.handle(IpcChannels.settingsRegenerateToken, async () => {
@@ -127,6 +133,9 @@ export function registerIpcHandlers(ctx: AppContext): void {
       applyWindowUi(settings)
       void ctx.mcp.restart().catch((err) => {
         console.error('MCP 服务重启失败:', err)
+      })
+      void ctx.mcpClients.reload().catch((err) => {
+        console.error('外部 MCP 客户端重载失败:', err)
       })
       return { ok: true }
     } catch (err) {
@@ -310,6 +319,16 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IpcChannels.mcpAuditList, () => ctx.mcpAudit.list())
   ipcMain.handle(IpcChannels.mcpAuditClear, () => ctx.mcpAudit.clear())
   ipcMain.handle(IpcChannels.mcpActivityList, () => ctx.mcp.listActivity())
+  ipcMain.handle(IpcChannels.mcpClientList, () => ctx.mcpClients.listServers())
+  ipcMain.handle(IpcChannels.mcpClientSave, (_e, input: McpClientServerInput) =>
+    ctx.mcpClients.saveServer(input)
+  )
+  ipcMain.handle(IpcChannels.mcpClientDelete, (_e, id: string) => ctx.mcpClients.deleteServer(id))
+  ipcMain.handle(IpcChannels.mcpClientTest, (_e, input: McpClientServerInput | string) =>
+    ctx.mcpClients.testServer(input)
+  )
+  ipcMain.handle(IpcChannels.mcpClientAuditList, () => ctx.mcpClients.listAudit())
+  ipcMain.handle(IpcChannels.mcpClientAuditClear, () => ctx.mcpClients.clearAudit())
   ipcMain.handle(IpcChannels.metricsStart, (_e, connectionId: string, intervalMs?: number) => {
     ctx.metrics.start(connectionId, intervalMs)
   })

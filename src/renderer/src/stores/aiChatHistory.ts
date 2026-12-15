@@ -1,6 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { AiChatConversation, AiChatMessage, AiChatToolResult } from '@shared/types'
+import {
+  AiChatConversation,
+  AiChatMessage,
+  AiChatToolResult,
+  McpToolCallInfo,
+  McpToolResultInfo
+} from '@shared/types'
 import type { ChatTimelineItem } from './aiChat'
 import { t } from '../i18n'
 
@@ -28,6 +34,24 @@ function toPlainResult(result: AiChatToolResult): AiChatToolResult {
   }
 }
 
+function toPlainMcp(mcp: McpToolCallInfo): McpToolCallInfo {
+  return {
+    serverId: mcp.serverId,
+    serverName: mcp.serverName,
+    toolName: mcp.toolName,
+    arguments: mcp.arguments
+  }
+}
+
+function toPlainMcpResult(result: McpToolResultInfo): McpToolResultInfo {
+  return {
+    content: result.content,
+    isError: result.isError,
+    truncated: result.truncated,
+    durationMs: result.durationMs
+  }
+}
+
 /** 时间线项 → 可持久化的消息（只保留语义字段，丢掉纯 UI 状态）。 */
 export function timelineToMessages(timeline: ChatTimelineItem[]): AiChatMessage[] {
   return timeline.map((item) => {
@@ -39,6 +63,9 @@ export function timelineToMessages(timeline: ChatTimelineItem[]): AiChatMessage[
     if (item.status !== undefined) message.status = item.status
     if (item.error !== undefined) message.error = item.error
     if (item.result !== undefined) message.result = toPlainResult(item.result)
+    if (item.toolKind !== undefined) message.toolKind = item.toolKind
+    if (item.mcp !== undefined) message.mcp = toPlainMcp(item.mcp)
+    if (item.mcpResult !== undefined) message.mcpResult = toPlainMcpResult(item.mcpResult)
     return message
   })
 }
@@ -57,6 +84,9 @@ export function messagesToTimeline(messages: AiChatMessage[]): ChatTimelineItem[
     if (m.status !== undefined) item.status = m.status as ChatTimelineItem['status']
     if (m.error !== undefined) item.error = m.error
     if (m.result !== undefined) item.result = m.result
+    if (m.toolKind !== undefined) item.toolKind = m.toolKind
+    if (m.mcp !== undefined) item.mcp = toPlainMcp(m.mcp)
+    if (m.mcpResult !== undefined) item.mcpResult = toPlainMcpResult(m.mcpResult)
     return item
   })
 }

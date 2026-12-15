@@ -20,6 +20,7 @@ describe('SettingsStore', () => {
     expect(s1.mcpPort).toBe(8080)
     expect(s1.mcpToken).toMatch(/^[0-9a-f]{64}$/)
     expect(s1.mcpToken).toBe(s2.mcpToken)
+    expect(s1.mcpClientServers).toEqual([])
   })
 
   it('update 修改端口且保留 token', async () => {
@@ -47,6 +48,56 @@ describe('SettingsStore', () => {
     expect(next).not.toBe(before.mcpToken)
     const s = await store.get()
     expect(s.mcpToken).toBe(next)
+  })
+})
+
+describe('外部 MCP 服务配置', () => {
+  const CONFIG = {
+    id: 'mcp_1',
+    name: '数据库查询',
+    enabled: true,
+    transport: 'stdio' as const,
+    command: 'npx',
+    args: ['-y', '@example/mcp-db'],
+    cwd: '',
+    url: '',
+    envKeys: ['DB_PASSWORD'],
+    headerKeys: [],
+    createdAt: 1000,
+    updatedAt: 1000
+  }
+
+  it('update 归一化配置并持久化，重启后恢复', async () => {
+    const after = await store.update({
+      mcpClientServers: [
+        CONFIG,
+        { id: 'bad id', name: 'x', transport: 'stdio', command: 'a' } as unknown as typeof CONFIG
+      ]
+    })
+    expect(after.mcpClientServers).toHaveLength(1)
+    expect(after.mcpClientServers[0]).toMatchObject({
+      id: 'mcp_1',
+      name: '数据库查询',
+      envKeys: ['DB_PASSWORD']
+    })
+    const reloaded = await new SettingsStore(join(dir, 'settings.json')).get()
+    expect(reloaded.mcpClientServers).toHaveLength(1)
+    expect(reloaded.mcpClientServers[0].command).toBe('npx')
+  })
+
+  it('非法值（非数组）归一化为空列表', async () => {
+    await store.update({ mcpClientServers: [CONFIG] })
+    const after = await store.update({ mcpClientServers: 'oops' as never })
+    expect(after.mcpClientServers).toEqual([])
+  })
+
+  it('replace 保留并归一化传入的服务列表', async () => {
+    const next = await store.replace({ mcpClientServers: [CONFIG] })
+    expect(next.mcpClientServers).toHaveLength(1)
+    const raw = JSON.parse(await fs.readFile(join(dir, 'settings.json'), 'utf8')) as {
+      mcpClientServers: unknown[]
+    }
+    expect(raw.mcpClientServers).toHaveLength(1)
   })
 })
 

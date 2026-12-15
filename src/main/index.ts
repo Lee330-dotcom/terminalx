@@ -151,6 +151,8 @@ app.on('before-quit', () => {
   ctx.metrics.stopAll()
   // 收尾尚未关闭的会话录制文件
   void ctx.recordings.closeAll()
+  // 关闭外部 MCP 连接与 stdio 子进程
+  void ctx.mcpClients.dispose()
 })
 
 // Quit when all windows are closed, except on macOS. There, it's common

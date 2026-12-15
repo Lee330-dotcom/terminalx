@@ -1,5 +1,10 @@
 import { defineStore } from 'pinia'
-import { McpActiveExecution, McpActivityEvent, McpAuditEntry } from '@shared/types'
+import {
+  McpActiveExecution,
+  McpActivityEvent,
+  McpAuditEntry,
+  McpClientAuditEntry
+} from '@shared/types'
 
 const TAIL_LIMIT = 4096
 
@@ -15,6 +20,7 @@ export const useMcpActivityStore = defineStore('mcpActivity', {
     mcpEnabled: true,
     running: [] as McpActiveExecution[],
     audit: [] as McpAuditEntry[],
+    clientAudit: [] as McpClientAuditEntry[],
     loadingAudit: false,
     unsub: null as (() => void) | null
   }),
@@ -64,7 +70,7 @@ export const useMcpActivityStore = defineStore('mcpActivity', {
       for (const run of active) {
         if (!this.running.some((r) => r.executionId === run.executionId)) this.running.push(run)
       }
-      await this.loadAudit()
+      await Promise.all([this.loadAudit(), this.loadClientAudit()])
     },
     close(): void {
       this.visible = false
@@ -80,6 +86,17 @@ export const useMcpActivityStore = defineStore('mcpActivity', {
     async clearAudit(): Promise<void> {
       await window.api.clearMcpAudit()
       this.audit = []
+    },
+    async loadClientAudit(): Promise<void> {
+      try {
+        this.clientAudit = await window.api.listMcpClientAudit()
+      } catch {
+        this.clientAudit = []
+      }
+    },
+    async clearClientAudit(): Promise<void> {
+      await window.api.clearMcpClientAudit()
+      this.clientAudit = []
     }
   }
 })

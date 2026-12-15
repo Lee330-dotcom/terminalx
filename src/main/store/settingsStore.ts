@@ -8,6 +8,7 @@ import {
   ThemeMode
 } from '@shared/types'
 import { isDarkColor } from '@shared/color'
+import { normalizeMcpClientServers } from '@shared/mcpClient'
 import { normalizeCommandAllowlist } from '../ai/commandPolicy'
 import { writeJsonAtomic } from './jsonFile'
 
@@ -191,6 +192,7 @@ function defaultSettings(): Settings {
     commandApprovalMode: DEFAULT_COMMAND_APPROVAL_MODE,
     commandAllowlist: [],
     batchAiConcurrency: DEFAULT_BATCH_AI_CONCURRENCY,
+    mcpClientServers: [],
     transferSizeLimitMB: DEFAULT_TRANSFER_SIZE_LIMIT_MB,
     transferConcurrency: DEFAULT_TRANSFER_CONCURRENCY,
     sessionRecordingEnabled: false,
@@ -262,6 +264,9 @@ export class SettingsStore {
         batchAiConcurrency: normalizeBatchAiConcurrency(
           parsed.batchAiConcurrency ?? defaults.batchAiConcurrency
         ),
+        mcpClientServers: normalizeMcpClientServers(
+          parsed.mcpClientServers ?? defaults.mcpClientServers
+        ),
         terminalFontFamily: normalizeTerminalFontFamily(
           parsed.terminalFontFamily ?? defaults.terminalFontFamily
         ),
@@ -315,6 +320,9 @@ export class SettingsStore {
     }
     if (patch.batchAiConcurrency !== undefined) {
       next.batchAiConcurrency = normalizeBatchAiConcurrency(patch.batchAiConcurrency)
+    }
+    if (patch.mcpClientServers !== undefined) {
+      next.mcpClientServers = normalizeMcpClientServers(patch.mcpClientServers)
     }
     if (patch.uiSkin !== undefined) {
       next.uiSkin = normalizeUiSkin(patch.uiSkin)
@@ -370,6 +378,9 @@ export class SettingsStore {
       ),
       batchAiConcurrency: normalizeBatchAiConcurrency(
         parsed.batchAiConcurrency ?? current.batchAiConcurrency
+      ),
+      mcpClientServers: normalizeMcpClientServers(
+        parsed.mcpClientServers ?? current.mcpClientServers
       ),
       terminalFontFamily: normalizeTerminalFontFamily(
         parsed.terminalFontFamily ?? current.terminalFontFamily

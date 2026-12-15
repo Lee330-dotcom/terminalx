@@ -23,6 +23,11 @@ export interface SecretPayload {
   passphrase?: string
   /** AI 服务密钥（按固定 id 存放） */
   apiKey?: string
+  /** 外部 MCP 服务密钥（key 为 mcp-client:<serverId>） */
+  mcpClient?: {
+    env: Record<string, string>
+    headers: Record<string, string>
+  }
 }
 
 /**

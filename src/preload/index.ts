@@ -182,6 +182,12 @@ const api: RendererApi = {
     ipcRenderer.on(IpcChannels.evBatchAi, listener)
     return () => ipcRenderer.removeListener(IpcChannels.evBatchAi, listener)
   },
+  listMcpClientServers: () => ipcRenderer.invoke(IpcChannels.mcpClientList),
+  saveMcpClientServer: (input) => ipcRenderer.invoke(IpcChannels.mcpClientSave, input),
+  deleteMcpClientServer: (id) => ipcRenderer.invoke(IpcChannels.mcpClientDelete, id),
+  testMcpClientServer: (input) => ipcRenderer.invoke(IpcChannels.mcpClientTest, input),
+  listMcpClientAudit: () => ipcRenderer.invoke(IpcChannels.mcpClientAuditList),
+  clearMcpClientAudit: () => ipcRenderer.invoke(IpcChannels.mcpClientAuditClear),
   listTransferRecords: () => ipcRenderer.invoke(IpcChannels.transferRecordsList),
   removeTransferRecord: (id) => ipcRenderer.invoke(IpcChannels.transferRecordsRemove, id),
   clearTransferRecords: () => ipcRenderer.invoke(IpcChannels.transferRecordsClear),

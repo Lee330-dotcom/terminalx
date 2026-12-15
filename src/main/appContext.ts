@@ -11,6 +11,7 @@ import { SnippetStore } from './store/snippetStore'
 import { TransferStore } from './store/transferStore'
 import { AiChatStore } from './store/aiChatStore'
 import { McpAuditStore } from './store/mcpAuditStore'
+import { McpClientAuditStore } from './store/mcpClientAuditStore'
 import { SafeStorageProtector } from './safeStorageProtector'
 import { ConnectionManager } from './ssh/connectionManager'
 import { SessionManager, SessionEventSink } from './ssh/sessionManager'
@@ -22,6 +23,7 @@ import { RecordingSummaryService } from './ai/recordingSummaryService'
 import { BatchAiService } from './ai/batchAiService'
 import { SftpService, SearchEventSink, TransferEventSink } from './ssh/sftpService'
 import { McpService } from './mcp/mcpService'
+import { McpClientManager } from './mcp/mcpClientManager'
 import { HostKeyGate } from './ssh/hostKeyGate'
 import { CommandApprovalGate } from './ssh/commandApprovalGate'
 import { buildConnectConfig, SshConnectOptions } from './ssh/config'
@@ -43,6 +45,10 @@ export class AppContext {
   readonly transfers: TransferStore
   readonly aiChats: AiChatStore
   readonly mcpAudit: McpAuditStore
+  /** 外部 MCP 工具调用审计（C1） */
+  readonly mcpClientAudit: McpClientAuditStore
+  /** 外部 MCP 客户端（C1）：AI 助手挂载用户自定义 MCP Server */
+  readonly mcpClients: McpClientManager
   readonly ssh: ConnectionManager
   readonly sessions: SessionManager
   readonly sftp: SftpService
@@ -81,6 +87,13 @@ export class AppContext {
     this.transfers = new TransferStore(join(userDataDir, 'transfers.json'))
     this.aiChats = new AiChatStore(join(userDataDir, 'ai-chats.json'))
     this.mcpAudit = new McpAuditStore(join(userDataDir, 'mcp-audit.json'))
+    this.mcpClientAudit = new McpClientAuditStore(join(userDataDir, 'mcp-client-audit.json'))
+    this.mcpClients = new McpClientManager({
+      settings: this.settings,
+      vault: this.vault,
+      audit: this.mcpClientAudit,
+      version: app.getVersion()
+    })
     const tunnelStore = new TunnelStore(join(userDataDir, 'tunnels.json'))
 
     this.hostKeyGate = new HostKeyGate(this.hostKeys, (request) => {
@@ -263,7 +276,8 @@ export class AppContext {
         vault: this.vault,
         sessions: this.sessions,
         connections: this.connections,
-        exec: (connectionId, command, timeoutMs) => this.ssh.exec(connectionId, command, timeoutMs)
+        exec: (connectionId, command, timeoutMs) => this.ssh.exec(connectionId, command, timeoutMs),
+        mcpClients: this.mcpClients
       },
       {
         emit: (ev) => {

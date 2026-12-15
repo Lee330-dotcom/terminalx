@@ -157,6 +157,8 @@ export interface Settings {
   commandAllowlist: CommandAllowlistEntry[]
   /** 多主机批量 AI 运维的并发主机数（1-20） */
   batchAiConcurrency: number
+  /** 外部 MCP 服务配置（仅非敏感字段，环境变量/请求头值只存凭据库） */
+  mcpClientServers: McpClientServerConfig[]
   /** 单文件传输大小上限（MB），超过该大小的文件会被拒绝传输 */
   transferSizeLimitMB: number
   /** 传输队列并发数（1-4） */
@@ -384,6 +386,9 @@ export type AiChatEvent =
       risk: CommandRiskLevel
       requiresApproval: boolean
       reason?: string
+      /** 仅外部 MCP 工具调用时出现；缺省为内置命令 */
+      toolKind?: 'mcp'
+      mcp?: McpToolCallInfo
     }
   | {
       type: 'tool-result'
@@ -393,6 +398,7 @@ export type AiChatEvent =
       rejected?: boolean
       error?: string
       result?: AiChatToolResult
+      mcpResult?: McpToolResultInfo
     }
   | { type: 'step-limit'; requestId: string; limit: number }
   | { type: 'done'; requestId: string; error?: string; cancelled?: boolean }
@@ -413,6 +419,9 @@ export interface AiChatMessage {
   status?: string
   error?: string
   result?: AiChatToolResult
+  toolKind?: 'mcp'
+  mcp?: McpToolCallInfo
+  mcpResult?: McpToolResultInfo
 }
 
 /** 一段助手对话：可持久化、可回看。 */
@@ -486,6 +495,95 @@ export interface McpActivityEvent {
   ok?: boolean
   exitCode?: number | null
   durationMs?: number
+}
+
+// ---- 外部 MCP 客户端（C1） ----
+
+export type McpClientTransport = 'stdio' | 'http'
+
+/** 外部 MCP 服务配置：仅保存非敏感字段，密钥值只存凭据库。 */
+export interface McpClientServerConfig {
+  id: string
+  name: string
+  enabled: boolean
+  transport: McpClientTransport
+  command: string
+  args: string[]
+  cwd: string
+  url: string
+  /** 已配置的敏感环境变量名（值仅存凭据库） */
+  envKeys: string[]
+  /** 已配置的敏感请求头名（值仅存凭据库） */
+  headerKeys: string[]
+  createdAt: number
+  updatedAt: number
+}
+
+export interface McpClientServerInput {
+  id?: string
+  name: string
+  enabled?: boolean
+  transport: McpClientTransport
+  command?: string
+  args?: string[]
+  cwd?: string
+  url?: string
+  /** 新增/覆盖的密钥值；缺省或未出现的键保留旧值 */
+  env?: Record<string, string>
+  removeEnvKeys?: string[]
+  headers?: Record<string, string>
+  removeHeaderKeys?: string[]
+}
+
+export type McpClientServerState = 'idle' | 'connecting' | 'connected' | 'error'
+
+export interface McpClientServerView extends McpClientServerConfig {
+  status: McpClientServerState
+  toolCount: number
+  error?: string
+}
+
+export interface McpClientToolInfo {
+  name: string
+  description: string
+}
+
+export interface McpClientTestResult {
+  ok: boolean
+  durationMs: number
+  tools: McpClientToolInfo[]
+  error?: string
+}
+
+export interface McpClientAuditEntry {
+  id: string
+  timestamp: number
+  serverId: string
+  serverName: string
+  toolName: string
+  /** 参数 JSON：敏感键脱敏、超长截断 */
+  args: string
+  decision: 'approved' | 'rejected'
+  ok: boolean
+  durationMs: number
+  summary: string
+}
+
+/** 外部 MCP 工具调用信息（事件/消息/审计共用） */
+export interface McpToolCallInfo {
+  serverId: string
+  serverName: string
+  toolName: string
+  /** 参数 JSON 字符串（限长） */
+  arguments: string
+}
+
+/** 外部 MCP 工具调用结果（回填界面） */
+export interface McpToolResultInfo {
+  content: string
+  isError: boolean
+  truncated: boolean
+  durationMs: number
 }
 
 /** 进行中的 MCP 执行（面板打开时补齐实时列表）。 */
@@ -1042,6 +1140,12 @@ export const IpcChannels = {
   batchAiCancel: 'batch-ai:cancel',
   batchAiRetry: 'batch-ai:retry',
   batchAiExportCsv: 'batch-ai:export-csv',
+  mcpClientList: 'mcp-client:list',
+  mcpClientSave: 'mcp-client:save',
+  mcpClientDelete: 'mcp-client:delete',
+  mcpClientTest: 'mcp-client:test',
+  mcpClientAuditList: 'mcp-client:audit-list',
+  mcpClientAuditClear: 'mcp-client:audit-clear',
   // 主进程 -> 渲染进程事件
   evAiChunk: 'ev:ai:chunk',
   evAiDone: 'ev:ai:done',
@@ -1422,4 +1526,16 @@ export interface RendererApi {
   batchAiExportCsv(requestId: string): Promise<{ path: string } | null>
   /** 订阅批量运维事件（plan / host / done） */
   onBatchAiEvent(cb: (ev: BatchAiEvent) => void): () => void
+  /** 列出外部 MCP 服务（含连接状态与工具数，不含密钥值） */
+  listMcpClientServers(): Promise<McpClientServerView[]>
+  /** 新增或更新外部 MCP 服务；密钥值写入凭据库 */
+  saveMcpClientServer(input: McpClientServerInput): Promise<McpClientServerView>
+  /** 删除外部 MCP 服务及其凭据 */
+  deleteMcpClientServer(id: string): Promise<void>
+  /** 测试外部 MCP 服务连接（已保存服务 id 或表单配置） */
+  testMcpClientServer(input: McpClientServerInput | string): Promise<McpClientTestResult>
+  /** 外部工具调用审计记录（倒序） */
+  listMcpClientAudit(): Promise<McpClientAuditEntry[]>
+  /** 清空外部工具调用审计 */
+  clearMcpClientAudit(): Promise<void>
 }

@@ -1,5 +1,12 @@
 import { defineStore } from 'pinia'
-import { AiChatEvent, AiChatStartRequest, AiChatToolResult, CommandRiskLevel } from '@shared/types'
+import {
+  AiChatEvent,
+  AiChatStartRequest,
+  AiChatToolResult,
+  CommandRiskLevel,
+  McpToolCallInfo,
+  McpToolResultInfo
+} from '@shared/types'
 import { messagesToTimeline, useAiChatHistoryStore } from './aiChatHistory'
 import { t } from '../i18n'
 
@@ -32,6 +39,9 @@ export interface ChatTimelineItem {
   result?: AiChatToolResult
   error?: string
   expanded?: boolean
+  toolKind?: 'mcp'
+  mcp?: McpToolCallInfo
+  mcpResult?: McpToolResultInfo
 }
 
 export interface ChatSessionRef {
@@ -70,8 +80,8 @@ export const useAiChatStore = defineStore('aiChat', {
         case 'delta':
           this.appendDelta(ev.delta)
           break
-        case 'tool-call':
-          this.timeline.push({
+        case 'tool-call': {
+          const item: ChatTimelineItem = {
             id: ev.callId,
             type: 'tool',
             callId: ev.callId,
@@ -81,8 +91,12 @@ export const useAiChatStore = defineStore('aiChat', {
             requiresApproval: ev.requiresApproval,
             reason: ev.reason,
             status: ev.requiresApproval ? 'awaiting-approval' : 'running'
-          })
+          }
+          if (ev.toolKind) item.toolKind = ev.toolKind
+          if (ev.mcp) item.mcp = { ...ev.mcp }
+          this.timeline.push(item)
           break
+        }
         case 'tool-result': {
           const item = this.toolItem(ev.callId)
           if (!item) break
@@ -91,7 +105,8 @@ export const useAiChatStore = defineStore('aiChat', {
             item.error = t('chat.skippedExecution')
           } else if (ev.ok) {
             item.status = 'success'
-            item.result = ev.result
+            if (ev.result) item.result = ev.result
+            if (ev.mcpResult) item.mcpResult = { ...ev.mcpResult }
             item.error = undefined
           } else {
             item.status = 'failed'

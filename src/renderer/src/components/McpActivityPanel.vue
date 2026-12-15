@@ -105,6 +105,31 @@ async function clearAudit(): Promise<void> {
   ElMessage.success(t('mcpActivity.cleared'))
 }
 
+function clientAuditDecisionLabel(decision: 'approved' | 'rejected'): string {
+  return decision === 'approved'
+    ? t('mcpActivity.decisionApproved')
+    : t('mcpActivity.decisionRejected')
+}
+
+function clientAuditResultLabel(entry: { decision: 'approved' | 'rejected'; ok: boolean }): string {
+  if (entry.decision === 'rejected') return t('mcpActivity.resultSkipped')
+  return entry.ok ? t('mcpActivity.resultOk') : t('mcpActivity.resultFailed')
+}
+
+async function clearClientAudit(): Promise<void> {
+  try {
+    await ElMessageBox.confirm(t('mcpActivity.clearClientConfirm'), t('mcpActivity.clear'), {
+      confirmButtonText: t('mcpActivity.clear'),
+      cancelButtonText: t('common.cancel'),
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
+  await store.clearClientAudit()
+  ElMessage.success(t('mcpActivity.cleared'))
+}
+
 async function onDrawerOpen(): Promise<void> {
   if (!store.visible) await store.open()
 }
@@ -199,6 +224,39 @@ async function onDrawerOpen(): Promise<void> {
           </div>
         </section>
       </template>
+
+      <section class="panel-section">
+        <div class="section-head">
+          <span class="section-title">{{ t('mcpActivity.clientAudit') }}</span>
+          <el-button
+            v-if="store.clientAudit.length"
+            text
+            size="small"
+            type="danger"
+            @click="clearClientAudit"
+          >
+            {{ t('mcpActivity.clear') }}
+          </el-button>
+        </div>
+        <p v-if="!store.clientAudit.length" class="empty-hint">
+          {{ t('mcpActivity.emptyClientAudit') }}
+        </p>
+        <div v-for="entry in store.clientAudit" :key="entry.id" class="audit-row">
+          <div class="audit-top">
+            <span class="audit-time">{{ formatTime(entry.timestamp) }}</span>
+            <el-tag size="small" :type="entry.decision === 'approved' ? 'primary' : 'warning'">
+              {{ clientAuditDecisionLabel(entry.decision) }}
+            </el-tag>
+          </div>
+          <div class="audit-host">{{ entry.serverName }} · {{ entry.toolName }}</div>
+          <code class="audit-command">{{ entry.args }}</code>
+          <div class="audit-meta">
+            <span>{{ clientAuditResultLabel(entry) }}</span>
+            <span>{{ t('mcpActivity.duration', { ms: entry.durationMs }) }}</span>
+          </div>
+          <div v-if="entry.summary" class="audit-summary">{{ entry.summary }}</div>
+        </div>
+      </section>
     </div>
   </el-drawer>
 </template>

@@ -29,6 +29,10 @@ import {
   ConnectionWithStatus,
   LocalShellCandidate,
   LocalShellConfig,
+  McpClientServerInput,
+  McpClientServerView,
+  McpClientTestResult,
+  McpClientTransport,
   Settings,
   TerminalCursorStyle,
   ThemeMode,
@@ -204,6 +208,31 @@ const mcpPort = ref(8080)
 const mcpConfirmTimeoutMs = ref(120000)
 /** 「开放主机」清单：MCP 可访问的连接集合 */
 const mcpConnections = ref<ConnectionWithStatus[]>([])
+
+/** 外部 MCP 服务（AI 助手可调用的外部工具来源） */
+interface McpSecretRow {
+  key: string
+  value: string
+  stored: boolean
+  remove: boolean
+}
+const mcpClientServers = ref<McpClientServerView[]>([])
+const mcpClientFormOpen = ref(false)
+const mcpClientEditingId = ref<string | null>(null)
+const mcpClientSaving = ref(false)
+const mcpClientTesting = ref(false)
+const mcpClientTestResult = ref<McpClientTestResult | null>(null)
+const mcpClientTestingId = ref<string | null>(null)
+const mcpClientForm = ref({
+  name: '',
+  transport: 'stdio' as McpClientTransport,
+  command: '',
+  argsText: '',
+  cwd: '',
+  url: ''
+})
+const mcpClientEnvRows = ref<McpSecretRow[]>([])
+const mcpClientHeaderRows = ref<McpSecretRow[]>([])
 const closeButtonAction = ref<'quit' | 'hide'>('hide')
 const transferSizeLimitMB = ref(1024)
 const transferConcurrency = ref(2)
@@ -788,10 +817,232 @@ async function toggleMcpAccess(id: string, enabled: boolean): Promise<void> {
   if (idx >= 0) mcpConnections.value[idx] = { ...mcpConnections.value[idx], ...updated }
 }
 
+function readableIpcError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err)
+  return raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, '')
+}
+
+async function loadMcpClientServers(): Promise<void> {
+  try {
+    mcpClientServers.value = await window.api.listMcpClientServers()
+  } catch {
+    mcpClientServers.value = []
+  }
+}
+
+function resetMcpClientForm(): void {
+  mcpClientFormOpen.value = false
+  mcpClientEditingId.value = null
+  mcpClientForm.value = {
+    name: '',
+    transport: 'stdio',
+    command: '',
+    argsText: '',
+    cwd: '',
+    url: ''
+  }
+  mcpClientEnvRows.value = []
+  mcpClientHeaderRows.value = []
+  mcpClientTestResult.value = null
+}
+
+function openMcpClientCreate(): void {
+  resetMcpClientForm()
+  mcpClientFormOpen.value = true
+}
+
+function openMcpClientEdit(server: McpClientServerView): void {
+  resetMcpClientForm()
+  mcpClientEditingId.value = server.id
+  mcpClientForm.value = {
+    name: server.name,
+    transport: server.transport,
+    command: server.command,
+    argsText: server.args.join('\n'),
+    cwd: server.cwd,
+    url: server.url
+  }
+  mcpClientEnvRows.value = server.envKeys.map((key) => ({
+    key,
+    value: '',
+    stored: true,
+    remove: false
+  }))
+  mcpClientHeaderRows.value = server.headerKeys.map((key) => ({
+    key,
+    value: '',
+    stored: true,
+    remove: false
+  }))
+  mcpClientFormOpen.value = true
+}
+
+function addMcpSecretRow(kind: 'env' | 'header'): void {
+  const rows = kind === 'env' ? mcpClientEnvRows : mcpClientHeaderRows
+  rows.value.push({ key: '', value: '', stored: false, remove: false })
+}
+
+function removeMcpSecretRow(kind: 'env' | 'header', index: number): void {
+  const rows = kind === 'env' ? mcpClientEnvRows : mcpClientHeaderRows
+  const row = rows.value[index]
+  if (!row) return
+  if (row.stored) row.remove = !row.remove
+  else rows.value.splice(index, 1)
+}
+
+function buildMcpClientInput(): McpClientServerInput {
+  const form = mcpClientForm.value
+  const collect = (rows: McpSecretRow[]): { map: Record<string, string>; removed: string[] } => {
+    const map: Record<string, string> = {}
+    const removed: string[] = []
+    for (const row of rows) {
+      const key = row.key.trim()
+      if (!key) continue
+      if (row.stored) {
+        if (row.remove) removed.push(key)
+        else if (row.value !== '') map[key] = row.value
+      } else if (row.value !== '') {
+        map[key] = row.value
+      }
+    }
+    return { map, removed }
+  }
+  const env = collect(mcpClientEnvRows.value)
+  const headers = collect(mcpClientHeaderRows.value)
+  const input: McpClientServerInput = {
+    name: form.name.trim(),
+    transport: form.transport,
+    args: form.argsText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean),
+    env: env.map,
+    removeEnvKeys: env.removed,
+    headers: headers.map,
+    removeHeaderKeys: headers.removed
+  }
+  if (mcpClientEditingId.value) input.id = mcpClientEditingId.value
+  if (form.transport === 'stdio') {
+    input.command = form.command.trim()
+    input.cwd = form.cwd.trim()
+  } else {
+    input.url = form.url.trim()
+  }
+  return input
+}
+
+async function toggleMcpClientEnabled(
+  server: McpClientServerView,
+  enabled: boolean
+): Promise<void> {
+  try {
+    await window.api.saveMcpClientServer({
+      id: server.id,
+      name: server.name,
+      enabled,
+      transport: server.transport
+    })
+    await loadMcpClientServers()
+  } catch (err) {
+    ElMessage.error(readableIpcError(err))
+  }
+}
+
+async function testMcpClientRow(server: McpClientServerView): Promise<void> {
+  mcpClientTestingId.value = server.id
+  try {
+    const result = await window.api.testMcpClientServer(server.id)
+    if (result.ok) {
+      ElMessage.success(t('mcpClient.testOk', { n: result.tools.length }))
+    } else {
+      ElMessage.error(t('mcpClient.testFailed', { err: result.error ?? '' }))
+    }
+  } catch (err) {
+    ElMessage.error(readableIpcError(err))
+  } finally {
+    mcpClientTestingId.value = null
+  }
+}
+
+async function testMcpClientForm(): Promise<void> {
+  mcpClientTesting.value = true
+  mcpClientTestResult.value = null
+  try {
+    mcpClientTestResult.value = await window.api.testMcpClientServer(buildMcpClientInput())
+  } catch (err) {
+    mcpClientTestResult.value = {
+      ok: false,
+      durationMs: 0,
+      tools: [],
+      error: readableIpcError(err)
+    }
+  } finally {
+    mcpClientTesting.value = false
+  }
+}
+
+async function saveMcpClient(): Promise<void> {
+  mcpClientSaving.value = true
+  try {
+    await window.api.saveMcpClientServer(buildMcpClientInput())
+    await loadMcpClientServers()
+    resetMcpClientForm()
+    ElMessage.success(t('mcpClient.saved'))
+  } catch (err) {
+    ElMessage.error(readableIpcError(err))
+  } finally {
+    mcpClientSaving.value = false
+  }
+}
+
+async function deleteMcpClient(server: McpClientServerView): Promise<void> {
+  try {
+    await ElMessageBox.confirm(t('mcpClient.deleteConfirm', { name: server.name }), server.name, {
+      type: 'warning',
+      confirmButtonText: t('common.delete'),
+      cancelButtonText: t('common.cancel')
+    })
+  } catch {
+    return
+  }
+  try {
+    await window.api.deleteMcpClientServer(server.id)
+    if (mcpClientEditingId.value === server.id) resetMcpClientForm()
+    await loadMcpClientServers()
+    ElMessage.success(t('mcpClient.deleted'))
+  } catch (err) {
+    ElMessage.error(readableIpcError(err))
+  }
+}
+
+function mcpClientStatusLabel(server: McpClientServerView): string {
+  if (!server.enabled) return t('mcpClient.statusDisabled')
+  switch (server.status) {
+    case 'connecting':
+      return t('mcpClient.statusConnecting')
+    case 'connected':
+      return t('mcpClient.statusConnected', { n: server.toolCount })
+    case 'error':
+      return t('mcpClient.statusError')
+    default:
+      return t('mcpClient.statusIdle')
+  }
+}
+
+function mcpClientStatusClass(server: McpClientServerView): string {
+  if (!server.enabled) return 'status-idle'
+  return `status-${server.status}`
+}
+
+function mcpSecretRows(kind: 'env' | 'header'): McpSecretRow[] {
+  return kind === 'env' ? mcpClientEnvRows.value : mcpClientHeaderRows.value
+}
+
 async function load(): Promise<void> {
   await settingsStore.load()
   syncLocalRefs()
   void loadMcpConnections()
+  void loadMcpClientServers()
   await syncAiState()
   appInfo.value = await window.api.getAppInfo()
   if (aiBaseUrl.value.trim() && aiKeySet.value) void loadModels(true)
@@ -807,7 +1058,10 @@ watch(activeSection, (section) => {
   if (section === 'local' && detectedShells.value.length === 0) {
     void loadDetectedShells()
   }
-  if (section === 'mcp') void loadMcpConnections()
+  if (section === 'mcp') {
+    void loadMcpConnections()
+    void loadMcpClientServers()
+  }
 })
 
 /** 指纹信任时间的本地化展示。 */
@@ -1469,6 +1723,227 @@ onUnmounted(() => {
                     :model-value="isToolEnabled(tool.name)"
                     @change="(v) => toggleTool(tool.name, v as boolean)"
                   />
+                </div>
+              </div>
+            </SettingsGroup>
+
+            <SettingsGroup
+              :title="t('mcpClient.section')"
+              :description="t('mcpClient.sectionDesc')"
+            >
+              <template #actions>
+                <el-button
+                  v-if="!mcpClientFormOpen"
+                  size="small"
+                  :disabled="mcpClientServers.length >= 20"
+                  @click="openMcpClientCreate"
+                >
+                  {{ t('mcpClient.add') }}
+                </el-button>
+              </template>
+              <p
+                v-if="mcpClientServers.length === 0 && !mcpClientFormOpen"
+                class="tool-desc mcp-client-empty"
+              >
+                {{ t('mcpClient.empty') }}
+              </p>
+              <div v-for="server in mcpClientServers" :key="server.id" class="mcp-client-row">
+                <div class="mcp-client-info">
+                  <div class="mcp-client-title-line">
+                    <span class="mcp-client-name">{{ server.name }}</span>
+                    <el-tag size="small" effect="plain">{{ server.transport }}</el-tag>
+                    <span class="mcp-client-status" :class="mcpClientStatusClass(server)">
+                      <i class="mcp-status-dot" />
+                      {{ mcpClientStatusLabel(server) }}
+                    </span>
+                  </div>
+                  <code v-if="server.transport === 'stdio'" class="mcp-client-cmd">
+                    {{ [server.command, ...server.args].join(' ') }}
+                  </code>
+                  <code v-else class="mcp-client-cmd">{{ server.url }}</code>
+                  <div v-if="server.enabled && server.error" class="mcp-client-error">
+                    {{ server.error }}
+                  </div>
+                </div>
+                <div class="mcp-client-actions">
+                  <el-switch
+                    :model-value="server.enabled"
+                    @change="(v) => toggleMcpClientEnabled(server, v as boolean)"
+                  />
+                  <el-button
+                    size="small"
+                    text
+                    :loading="mcpClientTestingId === server.id"
+                    @click="testMcpClientRow(server)"
+                  >
+                    {{ t('mcpClient.test') }}
+                  </el-button>
+                  <el-button size="small" text @click="openMcpClientEdit(server)">
+                    {{ t('common.edit') }}
+                  </el-button>
+                  <el-button size="small" text type="danger" @click="deleteMcpClient(server)">
+                    {{ t('common.delete') }}
+                  </el-button>
+                </div>
+              </div>
+
+              <div v-if="mcpClientFormOpen" class="mcp-client-form">
+                <div class="mcp-form-title">
+                  {{ mcpClientEditingId ? t('mcpClient.editTitle') : t('mcpClient.addTitle') }}
+                </div>
+                <div class="mcp-form-field">
+                  <label class="mcp-form-label">{{ t('mcpClient.name') }}</label>
+                  <el-input
+                    v-model="mcpClientForm.name"
+                    size="small"
+                    :placeholder="t('mcpClient.namePlaceholder')"
+                  />
+                </div>
+                <div class="mcp-form-field">
+                  <label class="mcp-form-label">{{ t('mcpClient.transport') }}</label>
+                  <SettingsSegmented
+                    :model-value="mcpClientForm.transport"
+                    :ariaLabel="t('mcpClient.transport')"
+                    :options="[
+                      { value: 'stdio', label: 'stdio' },
+                      { value: 'http', label: 'HTTP' }
+                    ]"
+                    @update:model-value="(v) => (mcpClientForm.transport = v as McpClientTransport)"
+                  />
+                </div>
+                <template v-if="mcpClientForm.transport === 'stdio'">
+                  <div class="mcp-form-field">
+                    <label class="mcp-form-label">{{ t('mcpClient.command') }}</label>
+                    <el-input
+                      v-model="mcpClientForm.command"
+                      size="small"
+                      :placeholder="t('mcpClient.commandPlaceholder')"
+                    />
+                  </div>
+                  <div class="mcp-form-field">
+                    <label class="mcp-form-label">{{ t('mcpClient.args') }}</label>
+                    <el-input
+                      v-model="mcpClientForm.argsText"
+                      type="textarea"
+                      :rows="2"
+                      resize="none"
+                      :placeholder="t('mcpClient.argsPlaceholder')"
+                    />
+                  </div>
+                  <div class="mcp-form-field">
+                    <label class="mcp-form-label">{{ t('mcpClient.cwd') }}</label>
+                    <el-input
+                      v-model="mcpClientForm.cwd"
+                      size="small"
+                      :placeholder="t('mcpClient.cwdPlaceholder')"
+                    />
+                  </div>
+                </template>
+                <div v-else class="mcp-form-field">
+                  <label class="mcp-form-label">{{ t('mcpClient.url') }}</label>
+                  <el-input
+                    v-model="mcpClientForm.url"
+                    size="small"
+                    :placeholder="t('mcpClient.urlPlaceholder')"
+                  />
+                </div>
+
+                <div class="mcp-form-secrets">
+                  <div class="mcp-secret-head">
+                    <span class="mcp-form-label">
+                      {{
+                        mcpClientForm.transport === 'stdio'
+                          ? t('mcpClient.env')
+                          : t('mcpClient.headers')
+                      }}
+                    </span>
+                    <el-button
+                      size="small"
+                      text
+                      @click="
+                        addMcpSecretRow(mcpClientForm.transport === 'stdio' ? 'env' : 'header')
+                      "
+                    >
+                      {{ t('mcpClient.addSecret') }}
+                    </el-button>
+                  </div>
+                  <p class="mcp-secret-note">{{ t('mcpClient.secretsNote') }}</p>
+                  <div
+                    v-for="(row, index) in mcpSecretRows(
+                      mcpClientForm.transport === 'stdio' ? 'env' : 'header'
+                    )"
+                    :key="index"
+                    class="mcp-secret-row"
+                    :class="{ removed: row.remove }"
+                  >
+                    <el-input
+                      v-model="row.key"
+                      size="small"
+                      :disabled="row.stored"
+                      :placeholder="t('mcpClient.secretKey')"
+                    />
+                    <el-input
+                      v-model="row.value"
+                      size="small"
+                      type="password"
+                      show-password
+                      :disabled="row.remove"
+                      :placeholder="
+                        row.stored ? t('mcpClient.secretKeep') : t('mcpClient.secretValue')
+                      "
+                    />
+                    <el-button
+                      size="small"
+                      text
+                      :type="row.remove ? undefined : 'danger'"
+                      @click="
+                        removeMcpSecretRow(
+                          mcpClientForm.transport === 'stdio' ? 'env' : 'header',
+                          index
+                        )
+                      "
+                    >
+                      {{ row.remove ? t('mcpClient.restore') : t('mcpClient.remove') }}
+                    </el-button>
+                  </div>
+                </div>
+
+                <div
+                  v-if="mcpClientTestResult"
+                  class="mcp-test-result"
+                  :class="{ ok: mcpClientTestResult.ok }"
+                >
+                  <template v-if="mcpClientTestResult.ok">
+                    {{
+                      t('mcpClient.testOkDetail', {
+                        n: mcpClientTestResult.tools.length,
+                        ms: mcpClientTestResult.durationMs
+                      })
+                    }}
+                    <span v-if="mcpClientTestResult.tools.length" class="mcp-test-tools">
+                      {{ mcpClientTestResult.tools.map((tool) => tool.name).join('、') }}
+                    </span>
+                  </template>
+                  <template v-else>
+                    {{ t('mcpClient.testFailed', { err: mcpClientTestResult.error ?? '' }) }}
+                  </template>
+                </div>
+
+                <div class="mcp-form-actions">
+                  <el-button size="small" :disabled="mcpClientSaving" @click="resetMcpClientForm">
+                    {{ t('common.cancel') }}
+                  </el-button>
+                  <el-button size="small" :loading="mcpClientTesting" @click="testMcpClientForm">
+                    {{ t('mcpClient.test') }}
+                  </el-button>
+                  <el-button
+                    size="small"
+                    type="primary"
+                    :loading="mcpClientSaving"
+                    @click="saveMcpClient"
+                  >
+                    {{ t('common.save') }}
+                  </el-button>
                 </div>
               </div>
             </SettingsGroup>
@@ -2307,6 +2782,161 @@ onUnmounted(() => {
   display: flex;
   gap: 8px;
   margin-top: 10px;
+}
+.mcp-client-empty {
+  padding: 10px 0;
+}
+.mcp-client-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--tx-border);
+}
+.mcp-client-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mcp-client-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mcp-client-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tx-text);
+}
+.mcp-client-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--tx-text-3);
+}
+.mcp-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tx-text-3);
+}
+.mcp-client-status.status-connected {
+  color: var(--tx-accent);
+}
+.mcp-client-status.status-connected .mcp-status-dot {
+  background: var(--tx-accent);
+}
+.mcp-client-status.status-connecting {
+  color: var(--tx-warning);
+}
+.mcp-client-status.status-connecting .mcp-status-dot {
+  background: var(--tx-warning);
+}
+.mcp-client-status.status-error {
+  color: var(--tx-danger);
+}
+.mcp-client-status.status-error .mcp-status-dot {
+  background: var(--tx-danger);
+}
+.mcp-client-cmd {
+  display: block;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--tx-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcp-client-error {
+  font-size: 11.5px;
+  color: var(--tx-danger);
+  word-break: break-word;
+}
+.mcp-client-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.mcp-client-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 28%, var(--tx-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tx-accent) 4%, transparent);
+}
+.mcp-form-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tx-text);
+}
+.mcp-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mcp-form-label {
+  font-size: 12px;
+  color: var(--tx-text-2);
+}
+.mcp-form-secrets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--tx-border);
+}
+.mcp-secret-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mcp-secret-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--tx-text-3);
+}
+.mcp-secret-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
+.mcp-secret-row.removed {
+  opacity: 0.55;
+}
+.mcp-test-result {
+  font-size: 11.5px;
+  line-height: 1.5;
+  padding: 7px 9px;
+  border-radius: 7px;
+  color: var(--tx-danger);
+  background: color-mix(in srgb, var(--tx-danger) 8%, transparent);
+  word-break: break-word;
+}
+.mcp-test-result.ok {
+  color: var(--tx-accent);
+  background: color-mix(in srgb, var(--tx-accent) 8%, transparent);
+}
+.mcp-test-tools {
+  display: block;
+  margin-top: 3px;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11px;
+  color: var(--tx-text-2);
+}
+.mcp-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }
 .changelog-item {
   padding: 10px 0;

@@ -2,14 +2,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
-import { useAiChatHistoryStore, deriveTitle, messagesToTimeline, timelineToMessages } from '../aiChatHistory'
+import {
+  useAiChatHistoryStore,
+  deriveTitle,
+  messagesToTimeline,
+  timelineToMessages
+} from '../aiChatHistory'
 import { useAiChatStore } from '../aiChat'
 import type { ChatTimelineItem } from '../aiChat'
 
 type ApiMock = Record<string, ReturnType<typeof vi.fn>>
 
 const saved: { id: string; title: string; messages: unknown[] }[] = []
-let stored: Record<string, { id: string; title: string; messages: unknown[]; createdAt: number; updatedAt: number }> = {}
+let stored: Record<
+  string,
+  { id: string; title: string; messages: unknown[]; createdAt: number; updatedAt: number }
+> = {}
 
 function makeApi(): ApiMock {
   return {
@@ -109,7 +117,9 @@ describe('aiChatHistory store', () => {
     }
     await chat.send('看看磁盘占用', { sessionId: 's1', connectionId: 'c1' })
     expect(saved.length).toBeGreaterThan(0)
-    expect(saved[0].messages.some((m) => (m as { text?: string }).text === '看看磁盘占用')).toBe(true)
+    expect(saved[0].messages.some((m) => (m as { text?: string }).text === '看看磁盘占用')).toBe(
+      true
+    )
   })
 
   it('回看历史可重建时间线', () => {
@@ -133,5 +143,79 @@ describe('aiChatHistory store', () => {
     const messages = timelineToMessages(reactive.value)
     expect(() => structuredClone(messages)).not.toThrow()
     expect(messages[2].result?.stdout).toBe('active')
+  })
+
+  it('MCP 工具项可往返历史并保留外部调用信息', () => {
+    const items: ChatTimelineItem[] = [
+      { id: 'u1', type: 'user', text: '查数据库' },
+      {
+        id: 'm1',
+        type: 'tool',
+        callId: 'm1',
+        command: '',
+        purpose: '',
+        risk: 'unknown',
+        toolKind: 'mcp',
+        mcp: {
+          serverId: 'srv_db',
+          serverName: '数据库',
+          toolName: 'query',
+          arguments: '{"sql":"select 1"}'
+        },
+        status: 'success',
+        mcpResult: { content: '1 row', isError: false, truncated: false, durationMs: 7 },
+        expanded: true
+      }
+    ]
+    const messages = timelineToMessages(items)
+    expect(() => structuredClone(messages)).not.toThrow()
+    expect(messages[1].toolKind).toBe('mcp')
+    expect(messages[1].mcp).toEqual(items[1].mcp)
+    expect(messages[1].mcpResult).toEqual(items[1].mcpResult)
+    const rebuilt = messagesToTimeline(messages)
+    expect(rebuilt[1].toolKind).toBe('mcp')
+    expect(rebuilt[1].mcp).toEqual(items[1].mcp)
+    expect(rebuilt[1].mcpResult).toEqual(items[1].mcpResult)
+    expect(rebuilt[1].requiresApproval).toBeUndefined()
+  })
+
+  it('aiChat store 记录外部 MCP 调用与结果事件', () => {
+    const chat = useAiChatStore()
+    chat.requestId = 'r1'
+    chat.handleEvent({
+      type: 'tool-call',
+      requestId: 'r1',
+      callId: 'm1',
+      command: '',
+      purpose: '',
+      risk: 'unknown',
+      requiresApproval: true,
+      reason: '外部 MCP 工具调用需用户确认后执行',
+      toolKind: 'mcp',
+      mcp: {
+        serverId: 'srv_db',
+        serverName: '数据库',
+        toolName: 'query',
+        arguments: '{"sql":"select 1"}'
+      }
+    })
+    expect(chat.timeline[0]).toMatchObject({
+      id: 'm1',
+      type: 'tool',
+      toolKind: 'mcp',
+      status: 'awaiting-approval',
+      mcp: { serverId: 'srv_db', toolName: 'query' }
+    })
+    chat.handleEvent({
+      type: 'tool-result',
+      requestId: 'r1',
+      callId: 'm1',
+      ok: true,
+      mcpResult: { content: '1 row', isError: false, truncated: false, durationMs: 7 }
+    })
+    expect(chat.timeline[0]).toMatchObject({
+      status: 'success',
+      mcpResult: { content: '1 row', isError: false, truncated: false, durationMs: 7 }
+    })
   })
 })

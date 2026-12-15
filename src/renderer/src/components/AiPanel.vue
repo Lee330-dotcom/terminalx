@@ -271,11 +271,14 @@ function toolStatusLabel(item: ChatTimelineItem): string {
     case 'running':
       return t('ai.statusRunning')
     case 'success':
+      if (item.toolKind === 'mcp') {
+        return item.mcpResult?.isError ? t('ai.mcpToolError') : t('ai.statusDone')
+      }
       return item.result && item.result.exitCode !== 0
         ? t('ai.statusExitCode', { code: item.result.exitCode ?? '' })
         : t('ai.statusDone')
     case 'failed':
-      return t('ai.execFailed')
+      return item.toolKind === 'mcp' ? t('ai.mcpCallFailed') : t('ai.execFailed')
     case 'rejected':
     case 'skipped':
       return t('ai.statusSkipped')
@@ -285,11 +288,25 @@ function toolStatusLabel(item: ChatTimelineItem): string {
 }
 
 function toolStatusClass(item: ChatTimelineItem): string {
-  if (item.status === 'success' && item.result && item.result.exitCode !== 0) return 'status-warn'
+  if (item.status === 'success') {
+    if (item.toolKind === 'mcp' && item.mcpResult?.isError) return 'status-warn'
+    if (item.result && item.result.exitCode !== 0) return 'status-warn'
+  }
   return `status-${item.status ?? 'unknown'}`
 }
 
+function mcpTitle(item: ChatTimelineItem): string {
+  const server = item.mcp?.serverName || item.mcp?.serverId || ''
+  const tool = item.mcp?.toolName || ''
+  return [server, tool].filter(Boolean).join(' · ') || t('ai.mcpToolFallback')
+}
+
 function outputText(item: ChatTimelineItem): string {
+  if (item.mcpResult) {
+    const parts: string[] = [item.mcpResult.content || t('ai.noOutput')]
+    if (item.mcpResult.truncated) parts.push(t('ai.outputTruncated'))
+    return parts.join('\n')
+  }
   const result = item.result
   if (!result) return ''
   const parts: string[] = []
@@ -440,17 +457,28 @@ function outputText(item: ChatTimelineItem): string {
               </el-button>
             </div>
             <div v-else-if="item.type === 'notice'" class="chat-notice">{{ item.text }}</div>
-            <div v-else class="chat-tool" :class="`risk-${item.risk ?? 'unknown'}`">
+            <div
+              v-else
+              class="chat-tool"
+              :class="item.toolKind === 'mcp' ? 'tool-mcp' : `risk-${item.risk ?? 'unknown'}`"
+            >
               <div class="chat-tool-head">
-                <span class="ai-risk-badge" :class="`risk-${item.risk ?? 'unknown'}`">
+                <span v-if="item.toolKind === 'mcp'" class="mcp-badge">MCP</span>
+                <span v-else class="ai-risk-badge" :class="`risk-${item.risk ?? 'unknown'}`">
                   {{ riskLabel(item.risk ?? 'unknown') }}
                 </span>
-                <span class="chat-tool-purpose">{{ item.purpose || t('ai.commandFallback') }}</span>
+                <span class="chat-tool-purpose">{{
+                  item.toolKind === 'mcp' ? mcpTitle(item) : item.purpose || t('ai.commandFallback')
+                }}</span>
                 <span class="chat-tool-status" :class="toolStatusClass(item)">
                   {{ toolStatusLabel(item) }}
                 </span>
               </div>
-              <pre class="chat-tool-code">{{ item.command || t('ai.emptyCommand') }}</pre>
+              <pre class="chat-tool-code">{{
+                item.toolKind === 'mcp'
+                  ? item.mcp?.arguments || '{}'
+                  : item.command || t('ai.emptyCommand')
+              }}</pre>
               <p v-if="item.reason" class="chat-tool-reason">{{ item.reason }}</p>
               <p v-if="item.error" class="chat-tool-error">{{ item.error }}</p>
               <div v-if="item.status === 'awaiting-approval'" class="chat-tool-actions">
@@ -459,18 +487,18 @@ function outputText(item: ChatTimelineItem): string {
                   size="small"
                   @click="chatStore.approve(item.callId!, true)"
                 >
-                  {{ t('ai.approveRun') }}
+                  {{ item.toolKind === 'mcp' ? t('ai.mcpApproveRun') : t('ai.approveRun') }}
                 </el-button>
                 <el-button size="small" @click="chatStore.approve(item.callId!, false)">
-                  {{ t('ai.approveSkip') }}
+                  {{ item.toolKind === 'mcp' ? t('ai.mcpApproveSkip') : t('ai.approveSkip') }}
                 </el-button>
               </div>
-              <div v-else-if="item.result" class="chat-tool-output">
+              <div v-else-if="item.result || item.mcpResult" class="chat-tool-output">
                 <button class="chat-output-toggle" @click="item.expanded = !item.expanded">
                   {{
                     item.expanded
                       ? t('ai.collapseOutput')
-                      : item.result.truncated
+                      : item.result?.truncated || item.mcpResult?.truncated
                         ? t('ai.expandOutputTruncated')
                         : t('ai.expandOutput')
                   }}
@@ -1047,6 +1075,20 @@ function outputText(item: ChatTimelineItem): string {
   border-radius: 8px;
   border: 1px solid var(--tx-border);
   background: color-mix(in srgb, var(--tx-panel) 70%, var(--tx-bg));
+}
+.chat-tool.tool-mcp {
+  border-color: color-mix(in srgb, var(--tx-accent) 35%, var(--tx-border));
+}
+.mcp-badge {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tx-accent) 16%, transparent);
+  color: var(--tx-accent);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 18px;
+  letter-spacing: 0.4px;
 }
 .chat-tool.risk-medium {
   border-color: color-mix(in srgb, var(--tx-warning) 45%, transparent);
