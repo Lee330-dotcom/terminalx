@@ -137,6 +137,17 @@ const toolGroups = [
 
 const changelog = [
   {
+    version: 'v1.6.0',
+    date: '2026-12-15',
+    items: [
+      'changelog.v160.1',
+      'changelog.v160.2',
+      'changelog.v160.3',
+      'changelog.v160.4',
+      'changelog.v160.5'
+    ]
+  },
+  {
     version: 'v1.5.0',
     date: '2026-12-14',
     items: [

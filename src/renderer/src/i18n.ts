@@ -965,6 +965,11 @@ const zhCN: Record<string, string> = {
   'update.localConfirm': '使用本地安装包 {file} 安装更新？',
 
   // 更新日志条目
+  'changelog.v160.1': '命令策略自学习：历史审批沉淀为白名单，高危命令仍不放行',
+  'changelog.v160.2': '多主机批量 AI 运维：计划审批后并发执行，单机重试与 CSV 导出',
+  'changelog.v160.3': '外部 MCP 服务：AI 助手可挂载外部工具，调用一律确认并审计留痕',
+  'changelog.v160.4': '输入广播：多选会话同步键入并支持跨标签，醒目标识防误操作',
+  'changelog.v160.5': 'Runbook 自动生成：从录制历史提炼参数化模板与可执行脚本',
   'changelog.v150.1': '自然语言 SFTP：AI 计划先行，删除/覆盖操作独立确认',
   'changelog.v150.2': '会话 AI 摘要：录制一键生成 Markdown，可导出归档',
   'changelog.v150.3': '会话录制回放、rz/sz 文件传输、SFTP 拖拽与断点续传',
@@ -2160,6 +2165,16 @@ const enUS: Record<string, string> = {
   'update.pickLocal': 'Choose Local Installer',
   'update.localConfirm': 'Install update from local installer {file}?',
 
+  'changelog.v160.1':
+    'Command policy learning: approvals build an allowlist while risky commands still never auto-run',
+  'changelog.v160.2':
+    'Batch AI operations: approve a plan, run across hosts in parallel, retry failures and export CSV',
+  'changelog.v160.3':
+    'External MCP servers: mount external tools for the AI assistant with approval and audit on every call',
+  'changelog.v160.4':
+    'Input broadcast: type across multiple sessions, now across tabs, with clear visual markers',
+  'changelog.v160.5':
+    'Runbook generation: turn recording history into parameterized templates and executable scripts',
   'changelog.v150.1':
     'Natural-language SFTP: AI plans first; deletes and overwrites need separate confirmation',
   'changelog.v150.2': 'Session AI summary: one-click Markdown from recordings, exportable',
