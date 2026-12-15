@@ -37,6 +37,7 @@ import McpActivityPanel from './components/McpActivityPanel.vue'
 import RecordingsDialog from './components/RecordingsDialog.vue'
 import BatchAiDialog from './components/BatchAiDialog.vue'
 import SnippetRunnerDialog from './components/SnippetRunnerDialog.vue'
+import BroadcastControl from './components/BroadcastControl.vue'
 import WorkspaceGrid from './components/workspace/WorkspaceGrid.vue'
 import { useWorkspaceStore, PaneState } from './stores/workspace'
 import { useAiStore } from './stores/ai'
@@ -707,6 +708,14 @@ onUnmounted(() => {
                   class="tab-rec-dot"
                   :title="t('recording.recordingNow')"
                 />
+                <span
+                  v-if="
+                    workspaceStore.broadcast.active && workspaceStore.broadcast.tabId === tab.id
+                  "
+                  class="tab-broadcast-badge"
+                >
+                  {{ t('broadcast.badge') }}
+                </span>
                 <span v-if="workspaceStore.tabPanes(tab.id).length > 1" class="tab-pane-count">
                   {{ workspaceStore.tabPanes(tab.id).length }}
                 </span>
@@ -721,6 +730,7 @@ onUnmounted(() => {
                 <el-icon><Plus /></el-icon>
               </button>
               <div class="tab-actions">
+                <BroadcastControl />
                 <div
                   v-if="focusedPane?.status === 'connected'"
                   class="terminal-search"
@@ -1467,6 +1477,17 @@ onUnmounted(() => {
   border-radius: 50%;
   background: var(--tx-danger);
   animation: rec-pulse 1.6s ease-in-out infinite;
+}
+.tab-broadcast-badge {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--tx-warning-soft);
+  color: var(--tx-warning);
+  border: 1px solid color-mix(in srgb, var(--tx-warning) 50%, transparent);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 600;
 }
 @keyframes rec-pulse {
   0%,

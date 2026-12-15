@@ -42,6 +42,19 @@ const zhCN: Record<string, string> = {
   'ws.aiSummaryDesc':
     '读取当前窗格最近 300 行输出，由 AI 总结关键信息、异常与下一步建议（只读，不执行命令）',
 
+  // 输入广播
+  'broadcast.entry': '广播',
+  'broadcast.entryDesc': '将键盘输入同步到多个会话',
+  'broadcast.needTwo': '至少需要 2 个已连接会话',
+  'broadcast.manage': '管理广播会话',
+  'broadcast.badge': '广播中',
+  'broadcast.panelTitle': '选择广播会话',
+  'broadcast.noSessions': '当前标签没有已连接的会话',
+  'broadcast.start': '开始广播',
+  'broadcast.exit': '退出广播',
+  'broadcast.banner': '正在向 {n} 个会话广播键盘输入',
+  'broadcast.bannerHint': '输入将同步发送到这些会话',
+
   // 本地终端
   'local.title': '本地终端',
   'local.badge': '本地',
@@ -1175,6 +1188,19 @@ const enUS: Record<string, string> = {
   'ws.aiSummary': 'AI Summary',
   'ws.aiSummaryDesc':
     'Reads the latest 300 lines of the focused pane and asks AI to summarise key points, anomalies and next steps (read-only, no commands are executed)',
+
+  // Input broadcast
+  'broadcast.entry': 'Broadcast',
+  'broadcast.entryDesc': 'Send keyboard input to multiple sessions',
+  'broadcast.needTwo': 'Need at least 2 connected sessions',
+  'broadcast.manage': 'Manage broadcast sessions',
+  'broadcast.badge': 'Broadcasting',
+  'broadcast.panelTitle': 'Select broadcast sessions',
+  'broadcast.noSessions': 'No connected sessions in this tab',
+  'broadcast.start': 'Start Broadcast',
+  'broadcast.exit': 'Stop Broadcast',
+  'broadcast.banner': 'Broadcasting keyboard input to {n} sessions',
+  'broadcast.bannerHint': 'Typing goes to all selected sessions',
 
   // Local terminal
   'local.title': 'Local Terminal',

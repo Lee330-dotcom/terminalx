@@ -11,11 +11,16 @@ import { executeSnippet } from '../snippets/execute'
 import { t } from '../i18n'
 import { onThemeChange, themeTokensOrDefault } from '../theme'
 import { buildSearchDecorations, buildXtermTheme } from '../theme/xtermTheme'
+import { dispatchSessionInput } from '../workspace/broadcast'
 import { ZmodemClient, ZmodemState } from '../utils/zmodem'
 import ZmodemOverlay from './ZmodemOverlay.vue'
 import '@xterm/xterm/css/xterm.css'
 
-const props = defineProps<{ sessionId: string; interactive?: boolean }>()
+const props = defineProps<{
+  sessionId: string
+  interactive?: boolean
+  broadcastTargets?: string[]
+}>()
 const emit = defineEmits<{ explain: [text: string] }>()
 
 const snippetStore = useSnippetStore()
@@ -310,6 +315,15 @@ onMounted(() => {
     onState: onZmodemState
   })
 
+  function sendInputBytes(bytes: Uint8Array): void {
+    dispatchSessionInput(
+      (sessionId, data) => window.api.sendInput(sessionId, data),
+      props.sessionId,
+      bytes,
+      props.broadcastTargets
+    )
+  }
+
   term.onData((data) => {
     // 连接/重连过程中远端 stream 可能尚未就绪，输入会被丢弃；
     // 此时直接忽略按键，避免用户以为命令已经输入
@@ -329,7 +343,7 @@ onMounted(() => {
       const current = inputBuffer.value
       const completion = commandHints.value[selectedHintIndex.value].slice(current.length)
       inputBuffer.value += completion
-      window.api.sendInput(props.sessionId, new TextEncoder().encode(completion))
+      sendInputBytes(new TextEncoder().encode(completion))
       return
     }
     if (data === '\r' || data === '\n') {
@@ -338,7 +352,7 @@ onMounted(() => {
     } else if (data === '\u007f') inputBuffer.value = inputBuffer.value.slice(0, -1)
     else if (/^[\x20-\x7e]+$/.test(data)) inputBuffer.value += data
     else if (data.includes('\u001b')) inputBuffer.value = ''
-    window.api.sendInput(props.sessionId, new TextEncoder().encode(data))
+    sendInputBytes(new TextEncoder().encode(data))
     updateHintPosition()
   })
 

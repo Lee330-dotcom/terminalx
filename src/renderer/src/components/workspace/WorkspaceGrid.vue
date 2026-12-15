@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useWorkspaceStore } from '../../stores/workspace'
 import { DividerRect, Rect, computeLayout } from '../../workspace/splitTree'
+import { t } from '../../i18n'
 import TerminalPane from './TerminalPane.vue'
 
 const props = defineProps<{ tabId: string }>()
@@ -27,6 +28,17 @@ const cells = computed(() => {
 })
 
 const dividers = computed(() => layout.value.dividers)
+
+const broadcastBanner = computed(() => {
+  const current = tab.value
+  const state = workspace.broadcast
+  if (!current || !state.active || state.tabId !== current.id) return null
+  const count = state.paneIds.filter((id) => {
+    const pane = workspace.panes[id]
+    return Boolean(pane?.sessionId && pane.status === 'connected')
+  }).length
+  return count >= 2 ? { count } : null
+})
 
 function cellStyle(rect: Rect): Record<string, string> {
   return {
@@ -104,24 +116,104 @@ function onDividerUp(): void {
 </script>
 
 <template>
-  <div ref="gridRef" class="pane-grid">
-    <div v-for="{ pane, rect } in cells" :key="pane.id" class="grid-cell" :style="cellStyle(rect)">
-      <TerminalPane :pane-id="pane.id" @open-settings="emit('open-settings')" />
+  <div class="workspace-grid-shell">
+    <div v-if="broadcastBanner" class="broadcast-bar" role="status">
+      <span class="broadcast-bar-dot" />
+      <span class="broadcast-bar-text">
+        {{ t('broadcast.banner', { n: broadcastBanner.count }) }}
+      </span>
+      <span class="broadcast-bar-hint">{{ t('broadcast.bannerHint') }}</span>
+      <button class="broadcast-bar-exit" @click="workspace.stopBroadcast()">
+        {{ t('broadcast.exit') }}
+      </button>
     </div>
-    <div
-      v-for="divider in dividers"
-      :key="divider.splitId"
-      class="grid-divider"
-      :class="`axis-${divider.axis}`"
-      :style="dividerStyle(divider)"
-      @mousedown="(e: MouseEvent) => onDividerDown(e, divider)"
-    >
-      <span class="grid-grip" />
+    <div ref="gridRef" class="pane-grid">
+      <div
+        v-for="{ pane, rect } in cells"
+        :key="pane.id"
+        class="grid-cell"
+        :style="cellStyle(rect)"
+      >
+        <TerminalPane :pane-id="pane.id" @open-settings="emit('open-settings')" />
+      </div>
+      <div
+        v-for="divider in dividers"
+        :key="divider.splitId"
+        class="grid-divider"
+        :class="`axis-${divider.axis}`"
+        :style="dividerStyle(divider)"
+        @mousedown="(e: MouseEvent) => onDividerDown(e, divider)"
+      >
+        <span class="grid-grip" />
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+.workspace-grid-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.broadcast-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 4px 10px;
+  background: var(--tx-warning-soft);
+  border-bottom: 1px solid color-mix(in srgb, var(--tx-warning) 45%, transparent);
+  color: var(--tx-warning);
+  font-size: var(--tx-font-xs);
+}
+.broadcast-bar-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tx-warning);
+  animation: broadcast-pulse 1.4s ease-in-out infinite;
+}
+@keyframes broadcast-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.broadcast-bar-text {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.broadcast-bar-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tx-text-2);
+}
+.broadcast-bar-exit {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--tx-warning) 55%, transparent);
+  border-radius: var(--tx-radius-sm);
+  background: var(--tx-card);
+  color: var(--tx-warning);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.broadcast-bar-exit:hover {
+  background: color-mix(in srgb, var(--tx-warning) 16%, var(--tx-card));
+}
 .pane-grid {
   position: relative;
   flex: 1;

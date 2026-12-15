@@ -19,6 +19,8 @@ const pickerVisible = ref(false)
 
 const pane = computed(() => workspace.panes[props.paneId] ?? null)
 const focused = computed(() => workspace.focusedPane?.id === props.paneId)
+const broadcasting = computed(() => workspace.isPaneBroadcasting(props.paneId))
+const broadcastTargets = computed(() => workspace.broadcastTargetsFor(props.paneId))
 const title = computed(() => pane.value?.title || t('ws.paneUntitled'))
 /** 本地终端：界面必须与 SSH 会话明确区分，避免把本机命令当成远程执行 */
 const isLocal = computed(() => pane.value?.sessionType === 'local')
@@ -73,9 +75,14 @@ function diagnose(): void {
 </script>
 
 <template>
-  <section class="pane" :class="{ focused }" @mousedown="workspace.focusPane(props.paneId)">
+  <section
+    class="pane"
+    :class="{ focused, broadcasting }"
+    @mousedown="workspace.focusPane(props.paneId)"
+  >
     <header class="pane-header">
       <span class="status-dot" :class="pane?.status ?? 'connecting'" />
+      <span v-if="broadcasting" class="pane-badge broadcast-badge">{{ t('broadcast.badge') }}</span>
       <span v-if="isLocal" class="pane-badge">{{ t('local.badge') }}</span>
       <span class="pane-title">{{ title }}</span>
       <div class="pane-actions">
@@ -171,6 +178,7 @@ function diagnose(): void {
         <TerminalView
           :session-id="pane.sessionId"
           :interactive="pane.status === 'connected'"
+          :broadcast-targets="broadcastTargets"
           @explain="(text: string) => explainSelection(text)"
         />
         <div v-if="pane.status === 'connecting'" class="pane-connecting">
@@ -194,6 +202,14 @@ function diagnose(): void {
 }
 .pane.focused {
   border-color: color-mix(in srgb, var(--tx-accent) 45%, transparent);
+}
+.pane.broadcasting {
+  border-color: color-mix(in srgb, var(--tx-warning) 80%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx-warning) 40%, transparent);
+}
+.pane.broadcasting .pane-header {
+  background: color-mix(in srgb, var(--tx-warning) 14%, var(--tx-nav));
+  border-bottom-color: color-mix(in srgb, var(--tx-warning) 40%, var(--tx-border));
 }
 .pane-header {
   display: flex;
@@ -233,6 +249,12 @@ function diagnose(): void {
   font-size: 10px;
   line-height: 15px;
   letter-spacing: 0.3px;
+}
+.broadcast-badge {
+  background: var(--tx-warning-soft);
+  color: var(--tx-warning);
+  border: 1px solid color-mix(in srgb, var(--tx-warning) 55%, transparent);
+  font-weight: 700;
 }
 .pane-title {
   flex: 1;

@@ -13,6 +13,7 @@ import {
 } from '../workspace/splitTree'
 import { useSessionStore } from './sessions'
 import { t } from '../i18n'
+import { BroadcastState, emptyBroadcastState } from '../workspace/broadcast'
 
 export interface PaneState {
   id: string
@@ -48,6 +49,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     tabs: [] as WorkspaceTab[],
     activeTabId: null as string | null,
     panes: {} as Record<string, PaneState>,
+    broadcast: emptyBroadcastState() as BroadcastState,
     /** 主进程会话状态订阅的取消函数：随 store 实例存在，避免跨实例串扰 */
     unsubStatus: null as (() => void) | null
   }),
@@ -79,7 +81,55 @@ export const useWorkspaceStore = defineStore('workspace', {
         if (!pane) return
         pane.status = ev.status
         pane.errorMessage = ev.errorMessage
+        this.pruneBroadcast()
       })
+    },
+
+    /** 当前标签内可用于广播的已连接窗格（布局顺序） */
+    connectedPanesInTab(tabId: string): PaneState[] {
+      return this.tabPanes(tabId).filter((p) => p.sessionId !== null && p.status === 'connected')
+    },
+
+    /** 开启广播：仅接受同一标签内至少 2 个已连接窗格 */
+    startBroadcast(paneIds: string[]): boolean {
+      const unique = Array.from(new Set(paneIds))
+      const panes = unique
+        .map((id) => this.panes[id])
+        .filter((p): p is PaneState => Boolean(p && p.sessionId && p.status === 'connected'))
+      if (panes.length < 2) return false
+      const tabId = panes[0].tabId
+      const members = panes.filter((p) => p.tabId === tabId)
+      if (members.length < 2) return false
+      this.broadcast = { active: true, paneIds: members.map((p) => p.id), tabId }
+      return true
+    },
+
+    stopBroadcast(): void {
+      this.broadcast = emptyBroadcastState()
+    },
+
+    isPaneBroadcasting(paneId: string): boolean {
+      return this.broadcast.active && this.broadcast.paneIds.includes(paneId)
+    },
+
+    /** 广播成员窗格键入时下发的会话 id 列表（含源窗格自身）；非成员返回空 */
+    broadcastTargetsFor(paneId: string): string[] {
+      if (!this.broadcast.active || !this.broadcast.paneIds.includes(paneId)) return []
+      return this.broadcast.paneIds
+        .map((id) => this.panes[id])
+        .filter((p): p is PaneState => Boolean(p && p.sessionId && p.status === 'connected'))
+        .map((p) => p.sessionId as string)
+    },
+
+    /** 移除已失效或非 connected 的广播成员，不足 2 个直接退出广播 */
+    pruneBroadcast(): void {
+      if (!this.broadcast.active) return
+      const remaining = this.broadcast.paneIds.filter((id) => {
+        const p = this.panes[id]
+        return Boolean(p && p.sessionId && p.status === 'connected')
+      })
+      if (remaining.length < 2) this.stopBroadcast()
+      else this.broadcast.paneIds = remaining
     },
 
     paneBySessionId(sessionId: string): PaneState | null {
@@ -138,11 +188,7 @@ export const useWorkspaceStore = defineStore('workspace', {
     },
 
     /** 在指定窗格开启会话；同一连接允许在多个窗格各开一条独立会话 */
-    async openSessionInPane(
-      paneId: string,
-      connectionId: string,
-      title?: string
-    ): Promise<void> {
+    async openSessionInPane(paneId: string, connectionId: string, title?: string): Promise<void> {
       const pane = this.panes[paneId]
       if (!pane) return
       // 窗格已有会话时先关闭旧的，避免同一窗格挂两条会话
@@ -156,7 +202,9 @@ export const useWorkspaceStore = defineStore('workspace', {
       pane.errorMessage = undefined
       const started = performance.now()
       const { sessionId } = await window.api.openSession(connectionId)
-      console.log(`[timing] 渲染层 ${connectionId} 打开会话 IPC ${Math.round(performance.now() - started)}ms`)
+      console.log(
+        `[timing] 渲染层 ${connectionId} 打开会话 IPC ${Math.round(performance.now() - started)}ms`
+      )
       pane.sessionId = sessionId
       // 首个字节到达时间：用户从点击连接到看到服务器输出的完整耗时
       const unsub = window.api.onSessionData((ev) => {
@@ -209,9 +257,11 @@ export const useWorkspaceStore = defineStore('workspace', {
       await this.openLocalSessionInPane(paneId)
     },
 
-    async closePaneSession(pane: PaneState): Promise<void> {      if (!pane.sessionId) return
+    async closePaneSession(pane: PaneState): Promise<void> {
+      if (!pane.sessionId) return
       const sessionId = pane.sessionId
       pane.sessionId = null
+      this.pruneBroadcast()
       try {
         await window.api.closeSession(sessionId)
       } catch {
@@ -282,6 +332,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         return
       }
       tab.root = root
+      this.pruneBroadcast()
       if (tab.focusedPaneId === paneId) {
         const remaining = collectPaneIds(root)
         tab.focusedPaneId = remaining[0] ?? ''
@@ -296,10 +347,10 @@ export const useWorkspaceStore = defineStore('workspace', {
         await this.closePaneSession(pane)
         delete this.panes[pane.id]
       }
+      if (this.broadcast.active && this.broadcast.tabId === tabId) this.stopBroadcast()
       this.tabs.splice(index, 1)
       if (this.activeTabId === tabId) {
-        this.activeTabId =
-          this.tabs.length > 0 ? this.tabs[Math.max(0, index - 1)].id : null
+        this.activeTabId = this.tabs.length > 0 ? this.tabs[Math.max(0, index - 1)].id : null
       }
     },
 
@@ -308,6 +359,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       if (!pane?.sessionId) return
       pane.status = 'connecting'
       pane.errorMessage = undefined
+      this.pruneBroadcast()
       try {
         await window.api.reconnectSession(pane.sessionId)
       } catch (err) {
