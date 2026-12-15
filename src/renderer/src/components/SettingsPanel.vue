@@ -24,6 +24,7 @@ import {
   AiDiagnoseResult,
   AiDiagnoseVerdict,
   AppInfo,
+  CommandAllowlistEntry,
   CommandApprovalMode,
   ConnectionWithStatus,
   LocalShellCandidate,
@@ -35,6 +36,7 @@ import {
   UpdateCheckResult
 } from '@shared/types'
 import { isDarkColor } from '@shared/color'
+import { LEARN_APPROVAL_THRESHOLD, normalizeAllowlistPattern } from '@shared/commandAllowlist'
 import { storeToRefs } from 'pinia'
 import { useSettingsStore } from '../stores/settings'
 import { useHostKeyStore } from '../stores/hostKeys'
@@ -55,6 +57,8 @@ const appInfo = ref<AppInfo | null>(null)
 const activeSection = ref('theme')
 const showToken = ref(false)
 const searchQuery = ref('')
+const newAllowlistPattern = ref('')
+const allowlist = computed<CommandAllowlistEntry[]>(() => settings.value?.commandAllowlist ?? [])
 
 const sections = [
   { id: 'theme', key: 'settings.theme', icon: Brush },
@@ -303,6 +307,60 @@ async function save(patch: Partial<Omit<Settings, 'mcpToken'>>): Promise<void> {
   } catch (err) {
     ElMessage.error(t('settings.saveFailed', { err: String(err) }))
   }
+}
+
+async function addAllowlist(): Promise<void> {
+  const pattern = normalizeAllowlistPattern(newAllowlistPattern.value)
+  if (!pattern) {
+    ElMessage.warning(t('mcp.allowlistInvalid'))
+    return
+  }
+  if (allowlist.value.some((entry) => entry.pattern === pattern)) {
+    ElMessage.warning(t('mcp.allowlistExists'))
+    return
+  }
+  const now = Date.now()
+  await save({
+    commandAllowlist: [
+      ...allowlist.value,
+      {
+        id: `${now}-${Math.random().toString(36).slice(2, 8)}`,
+        pattern,
+        sample: '',
+        approvedCount: 0,
+        source: 'manual',
+        enabled: true,
+        createdAt: now,
+        updatedAt: now
+      }
+    ]
+  })
+  newAllowlistPattern.value = ''
+  ElMessage.success(t('mcp.allowlistAdded'))
+}
+
+async function toggleAllowlist(id: string, enabled: boolean): Promise<void> {
+  await save({
+    commandAllowlist: allowlist.value.map((entry) =>
+      entry.id === id ? { ...entry, enabled, updatedAt: Date.now() } : entry
+    )
+  })
+}
+
+async function removeAllowlist(id: string): Promise<void> {
+  await save({ commandAllowlist: allowlist.value.filter((entry) => entry.id !== id) })
+}
+
+async function clearAllowlist(): Promise<void> {
+  try {
+    await ElMessageBox.confirm(t('mcp.allowlistClearConfirm'), t('mcp.allowlist'), {
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
+  await save({ commandAllowlist: [] })
+  ElMessage.success(t('mcp.allowlistCleared'))
 }
 
 function onCursorStyleChange(value: string): void {
@@ -1324,6 +1382,58 @@ onUnmounted(() => {
               </div>
             </SettingsGroup>
 
+            <SettingsGroup
+              :title="t('mcp.allowlist')"
+              :description="t('mcp.allowlistDesc', { n: LEARN_APPROVAL_THRESHOLD })"
+            >
+              <template #actions>
+                <el-button
+                  v-if="allowlist.length > 0"
+                  size="small"
+                  text
+                  type="danger"
+                  @click="clearAllowlist"
+                >
+                  {{ t('mcp.allowlistClear') }}
+                </el-button>
+              </template>
+              <p v-if="allowlist.length === 0" class="tool-desc">
+                {{ t('mcp.allowlistEmpty', { n: LEARN_APPROVAL_THRESHOLD }) }}
+              </p>
+              <div v-for="entry in allowlist" :key="entry.id" class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name">{{ entry.pattern }}</span>
+                  <span class="tool-desc">
+                    {{
+                      entry.source === 'manual'
+                        ? t('mcp.allowlistManual')
+                        : t('mcp.allowlistLearned', { n: entry.approvedCount })
+                    }}<template v-if="entry.sample"> · {{ entry.sample }}</template>
+                  </span>
+                </div>
+                <div class="allowlist-actions">
+                  <el-switch
+                    :model-value="entry.enabled"
+                    @change="(v) => toggleAllowlist(entry.id, v as boolean)"
+                  />
+                  <el-button size="small" text @click="removeAllowlist(entry.id)">
+                    {{ t('mcp.allowlistRemove') }}
+                  </el-button>
+                </div>
+              </div>
+              <div class="allowlist-add">
+                <el-input
+                  v-model="newAllowlistPattern"
+                  size="small"
+                  :placeholder="t('mcp.allowlistPlaceholder')"
+                  @keyup.enter="addAllowlist"
+                />
+                <el-button size="small" @click="addAllowlist">
+                  {{ t('mcp.allowlistAdd') }}
+                </el-button>
+              </div>
+            </SettingsGroup>
+
             <SettingsGroup :title="t('mcp.openHosts')" :description="t('mcp.openHostsDesc')">
               <p v-if="mcpConnections.length === 0" class="tool-desc">
                 {{ t('mcp.openHostsEmpty') }}
@@ -2164,6 +2274,17 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.allowlist-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.allowlist-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
 }
 .changelog-item {
   padding: 10px 0;

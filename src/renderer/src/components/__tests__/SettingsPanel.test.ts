@@ -34,6 +34,7 @@ const SETTINGS: Settings = {
   aiBaseUrl: 'http://127.0.0.1:8123/v1',
   aiModel: 'gpt-4o-mini',
   commandApprovalMode: 'auto',
+  commandAllowlist: [],
   transferSizeLimitMB: 1024,
   transferConcurrency: 2,
   sessionRecordingEnabled: false,

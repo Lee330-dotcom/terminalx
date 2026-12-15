@@ -9,6 +9,21 @@ export type ThemeMode = 'light' | 'dark' | 'system'
 export type UiSkin = 'default' | 'winc' | 'termius'
 /** 命令确认模式：auto=只读白名单自动、写命令确认；ask=每条命令都确认；full=全部直接执行 */
 export type CommandApprovalMode = 'auto' | 'ask' | 'full'
+
+/** 命令自动放行规则条目（由审批历史学习或手动添加） */
+export interface CommandAllowlistEntry {
+  id: string
+  /** 规范化模式：`exe *` 或 `exe verb *` */
+  pattern: string
+  /** 最近一次被批准的命令示例 */
+  sample: string
+  /** 累计批准次数 */
+  approvedCount: number
+  source: 'learned' | 'manual'
+  enabled: boolean
+  createdAt: number
+  updatedAt: number
+}
 /** 终端光标样式 */
 export type TerminalCursorStyle = 'block' | 'bar' | 'underline'
 
@@ -138,6 +153,8 @@ export interface Settings {
   aiModel: string
   /** MCP 与 AI 助手执行命令的确认模式 */
   commandApprovalMode: CommandApprovalMode
+  /** 命令自动放行规则（学习沉淀或手动添加） */
+  commandAllowlist: CommandAllowlistEntry[]
   /** 单文件传输大小上限（MB），超过该大小的文件会被拒绝传输 */
   transferSizeLimitMB: number
   /** 传输队列并发数（1-4） */

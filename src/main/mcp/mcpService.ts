@@ -12,7 +12,7 @@ import {
   McpActiveExecution
 } from '@shared/types'
 import type { AppContext } from '../appContext'
-import { evaluateCommand } from '../ai/commandPolicy'
+import { evaluateCommand, learnFromApproval, learnFromRejection } from '../ai/commandPolicy'
 
 const APP_VERSION = ((): string => {
   try {
@@ -285,7 +285,9 @@ export class McpService {
 
             // 命令策略检查：防止越界执行；确认模式由全局设置决定
             const settings = await ctx.settings.get()
-            const verdict = evaluateCommand(args.command, settings.commandApprovalMode)
+            const verdict = evaluateCommand(args.command, settings.commandApprovalMode, {
+              allowlist: settings.commandAllowlist
+            })
             if (verdict.verdict === 'reject') {
               decision = 'rejected'
               auditResult(false, null, 0, `命令被拒绝：${verdict.reason}`)
@@ -310,11 +312,13 @@ export class McpService {
                   `${args.connection_id} requestId=${requestId} command=${JSON.stringify(args.command)}`
               )
               if (!approved) {
+                await learnFromRejection(ctx.settings, args.command)
                 decision = 'rejected'
                 auditResult(false, null, 0, '用户拒绝或确认超时')
                 return execErrorResult('用户拒绝执行该命令')
               }
               decision = 'approved'
+              await learnFromApproval(ctx.settings, args.command)
             }
 
             // ---- 实时活动：start -> 节流 output -> end ----

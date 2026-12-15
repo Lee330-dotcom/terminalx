@@ -53,8 +53,10 @@ function makeHarness(opts: MakeOptions = {}): Harness {
     get: async () => ({
       aiBaseUrl: 'http://ai.local/v1/',
       aiModel: 'test-model',
-      commandApprovalMode: opts.autoExecute === false ? 'ask' : 'auto'
-    })
+      commandApprovalMode: opts.autoExecute === false ? 'ask' : 'auto',
+      commandAllowlist: []
+    }),
+    update: async (patch: Record<string, unknown>) => patch
   }
   const vault = {
     get: async () => (opts.apiKey === null ? null : { apiKey: 'sk-test' }),

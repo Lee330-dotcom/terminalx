@@ -1,4 +1,15 @@
-import { CommandApprovalMode, CommandRiskLevel } from '@shared/types'
+import { randomUUID } from 'crypto'
+import {
+  CommandAllowlistEntry,
+  CommandApprovalMode,
+  CommandRiskLevel,
+  Settings
+} from '@shared/types'
+import {
+  LEARN_APPROVAL_THRESHOLD,
+  UNLEARNABLE_COMMANDS,
+  normalizeAllowlistPattern
+} from '@shared/commandAllowlist'
 
 export type CommandVerdict = 'auto' | 'confirm' | 'reject'
 
@@ -6,7 +17,15 @@ export interface CommandDecision {
   verdict: CommandVerdict
   risk: CommandRiskLevel
   reason: string
+  /** 命中自动放行规则时附带 */
+  learned?: { pattern: string; approvedCount: number }
 }
+
+export interface CommandPolicyContext {
+  allowlist?: CommandAllowlistEntry[]
+}
+
+const MAX_ALLOWLIST_ENTRIES = 200
 
 export const MAX_COMMAND_LENGTH = 2000
 
@@ -194,8 +213,38 @@ const HIGH_RISK_PATTERNS: RegExp[] = [
   /\b(DROP\s+(TABLE|DATABASE)|TRUNCATE\s+TABLE)\b/i,
   /\bsystemctl\s+(start|stop|restart|reload|enable|disable|mask|unmask|isolate|kill|reboot|poweroff|halt)\b/i,
   /\bdocker\s+(rm|rmi|run|exec|stop|restart|kill|build|push|pull|login|logout)\b/i,
-  /\b(curl|wget|scp|rsync)\b/i
+  /\b(curl|wget|scp|rsync)\b/i,
+  /:\s*\(\s*\)\s*\{/,
+  /\b(sudo|doas)\b|\bsu\s+-/
 ]
+
+const MULTI_VERB_COMMANDS = new Set([
+  'systemctl',
+  'docker',
+  'kubectl',
+  'git',
+  'journalctl',
+  'apt',
+  'apt-get',
+  'yum',
+  'dnf',
+  'pip',
+  'pip3',
+  'npm',
+  'npx',
+  'pnpm',
+  'yarn',
+  'brew',
+  'snap',
+  'helm',
+  'service',
+  'certbot',
+  'pm2',
+  'composer'
+])
+
+const EXE_TOKEN_PATTERN = /^[A-Za-z0-9_.-]+$/
+const VERB_TOKEN_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/
 
 interface ScanResult {
   segments: string[]
@@ -528,18 +577,165 @@ function riskOf(command: string): CommandRiskLevel {
   return HIGH_RISK_PATTERNS.some((pattern) => pattern.test(command)) ? 'high' : 'medium'
 }
 
+function firstPlainVerb(tokens: string[]): string | null {
+  for (const token of tokens) {
+    if (!token.startsWith('-') && VERB_TOKEN_PATTERN.test(token)) return token
+  }
+  return null
+}
+
+/**
+ * 从一条命令推导可学习的 allowlist 模式：
+ * - 仅严格判定为 confirm、风险 medium 且结构干净（单条、无重定向/管道/命令替换/后台）的命令可学习
+ * - 只读白名单命令仅学习多动词工具的写动词（如 git push、kubectl apply）
+ */
+export function deriveAllowlistPattern(raw: string): string | null {
+  const command = raw.trim()
+  if (!command) return null
+  const strict = evaluateStrict(command)
+  if (strict.verdict !== 'confirm' || strict.risk !== 'medium') return null
+  const scan = scanShellSyntax(command)
+  if (scan.unsafe) return null
+  const segments = scan.segments.map((s) => s.trim()).filter(Boolean)
+  if (segments.length !== 1) return null
+  const tokens = tokenize(segments[0])
+  if (tokens.length === 0) return null
+  const exe = tokens[0]
+  if (!EXE_TOKEN_PATTERN.test(exe) || UNLEARNABLE_COMMANDS.has(exe.toLowerCase())) return null
+  if (!READONLY_COMMANDS.has(exe)) {
+    const verb = MULTI_VERB_COMMANDS.has(exe) ? firstPlainVerb(tokens.slice(1)) : null
+    return verb ? `${exe} ${verb} *` : `${exe} *`
+  }
+  if (!strict.reason.includes('不在只读范围')) return null
+  const verb = MULTI_VERB_COMMANDS.has(exe) ? firstPlainVerb(tokens.slice(1)) : null
+  return verb ? `${exe} ${verb} *` : null
+}
+
+/** 清洗 allowlist：丢弃非法模式、按模式去重、补齐字段与缺省 id。 */
+export function normalizeCommandAllowlist(value: unknown): CommandAllowlistEntry[] {
+  if (!Array.isArray(value)) return []
+  const now = Date.now()
+  const seen = new Set<string>()
+  const out: CommandAllowlistEntry[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Record<string, unknown>
+    const pattern = normalizeAllowlistPattern(raw.pattern)
+    if (!pattern || seen.has(pattern)) continue
+    seen.add(pattern)
+    const source: CommandAllowlistEntry['source'] = raw.source === 'manual' ? 'manual' : 'learned'
+    const approvedCount =
+      typeof raw.approvedCount === 'number' &&
+      Number.isFinite(raw.approvedCount) &&
+      raw.approvedCount > 0
+        ? Math.floor(raw.approvedCount)
+        : 0
+    const id =
+      typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, 64) : randomUUID()
+    const sample = typeof raw.sample === 'string' ? raw.sample.trim().slice(0, 500) : ''
+    const createdAt =
+      typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : now
+    const updatedAt =
+      typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt)
+        ? raw.updatedAt
+        : createdAt
+    const enabled = typeof raw.enabled === 'boolean' ? raw.enabled : source === 'manual'
+    out.push({ id, pattern, sample, approvedCount, source, enabled, createdAt, updatedAt })
+    if (out.length >= MAX_ALLOWLIST_ENTRIES) break
+  }
+  return out
+}
+
+/** 记录一次用户批准：累计批准次数并达到阈值后自动启用学习规则；不可学习命令返回 null。 */
+export function recordCommandApproval(
+  entries: unknown,
+  raw: string
+): CommandAllowlistEntry[] | null {
+  const pattern = deriveAllowlistPattern(raw)
+  if (!pattern) return null
+  const list = normalizeCommandAllowlist(entries)
+  const now = Date.now()
+  const sample = raw.trim().slice(0, 500)
+  const index = list.findIndex((entry) => entry.pattern === pattern)
+  if (index === -1) {
+    list.push({
+      id: randomUUID(),
+      pattern,
+      sample,
+      approvedCount: 1,
+      source: 'learned',
+      enabled: LEARN_APPROVAL_THRESHOLD <= 1,
+      createdAt: now,
+      updatedAt: now
+    })
+    return list
+  }
+  const current = list[index]
+  const approvedCount = current.approvedCount + 1
+  const enabled =
+    current.source === 'learned'
+      ? current.enabled || approvedCount >= LEARN_APPROVAL_THRESHOLD
+      : current.enabled
+  list[index] = { ...current, sample, approvedCount, enabled, updatedAt: now }
+  return list
+}
+
+/** 记录一次用户拒绝：重置并禁用同模式学习规则；手动规则不变。 */
+export function recordCommandRejection(
+  entries: unknown,
+  raw: string
+): CommandAllowlistEntry[] | null {
+  const pattern = deriveAllowlistPattern(raw)
+  if (!pattern) return null
+  const list = normalizeCommandAllowlist(entries)
+  const index = list.findIndex((entry) => entry.pattern === pattern && entry.source === 'learned')
+  if (index === -1) return null
+  const current = list[index]
+  if (current.approvedCount === 0 && !current.enabled) return null
+  list[index] = { ...current, approvedCount: 0, enabled: false, updatedAt: Date.now() }
+  return list
+}
+
+export interface AllowlistSettings {
+  get(): Promise<Pick<Settings, 'commandAllowlist'>>
+  update(patch: Pick<Settings, 'commandAllowlist'>): Promise<unknown>
+}
+
+/** 审批通过后写回学习结果；旁路失败不影响命令执行。 */
+export async function learnFromApproval(settings: AllowlistSettings, raw: string): Promise<void> {
+  try {
+    const current = await settings.get()
+    const next = recordCommandApproval(current.commandAllowlist, raw)
+    if (next) await settings.update({ commandAllowlist: next })
+  } catch (err) {
+    console.warn('[commandPolicy] 记录批准结果失败', err)
+  }
+}
+
+/** 审批拒绝后写回学习结果；旁路失败不影响拒绝流程。 */
+export async function learnFromRejection(settings: AllowlistSettings, raw: string): Promise<void> {
+  try {
+    const current = await settings.get()
+    const next = recordCommandRejection(current.commandAllowlist, raw)
+    if (next) await settings.update({ commandAllowlist: next })
+  } catch (err) {
+    console.warn('[commandPolicy] 记录拒绝结果失败', err)
+  }
+}
+
 /**
  * 判定命令属于自动执行、人工确认还是直接拒绝。
  * 该函数在主进程执行，渲染进程与模型都无法绕过。
  *
  * mode 在此之上做三档变换（拒绝类判定不受影响）：
- * - auto：只读白名单自动执行，写命令确认
- * - ask：所有可执行命令都转人工确认
+ * - auto：只读白名单自动执行，写命令确认；命中已启用的 allowlist 规则可升级为自动执行
+ * - ask：所有可执行命令都转人工确认（allowlist 不生效）
  * - full：所有可执行命令直接执行，不再确认
  */
 export function evaluateCommand(
   raw: string,
-  mode: CommandApprovalMode = 'auto'
+  mode: CommandApprovalMode = 'auto',
+  context: CommandPolicyContext = {}
 ): CommandDecision {
   const decision = evaluateStrict(raw)
   if (mode === 'ask' && decision.verdict === 'auto') {
@@ -547,6 +743,25 @@ export function evaluateCommand(
   }
   if (mode === 'full' && decision.verdict === 'confirm') {
     return { ...decision, verdict: 'auto', reason: `完全模式直接执行：${decision.reason}` }
+  }
+  if (mode === 'auto' && decision.verdict === 'confirm' && context.allowlist?.length) {
+    const pattern = deriveAllowlistPattern(raw)
+    if (pattern) {
+      const entry = context.allowlist.find(
+        (item) => item.enabled === true && item.pattern === pattern
+      )
+      if (entry) {
+        return {
+          verdict: 'auto',
+          risk: decision.risk,
+          reason:
+            entry.source === 'manual'
+              ? `已手动放行：匹配规则 ${entry.pattern}`
+              : `已学习放行：因为过去 ${entry.approvedCount} 次你批准了 ${entry.pattern}`,
+          learned: { pattern: entry.pattern, approvedCount: entry.approvedCount }
+        }
+      }
+    }
   }
   return decision
 }

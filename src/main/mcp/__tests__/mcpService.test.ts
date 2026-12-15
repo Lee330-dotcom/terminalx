@@ -65,8 +65,10 @@ function makeCtx(port: number): unknown {
         mcpPort: port,
         mcpToken: TOKEN,
         mcpConfirmTimeoutMs: 120000,
-        commandApprovalMode: approval.mode
-      })
+        commandApprovalMode: approval.mode,
+        commandAllowlist: []
+      }),
+      update: async (patch: Record<string, unknown>) => patch
     },
     commandApprovalGate: {
       request: async (prompt: McpCommandConfirm): Promise<boolean> => {

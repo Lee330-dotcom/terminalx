@@ -5,7 +5,7 @@ import { CredentialVault } from '../store/credentialVault'
 import { SettingsStore } from '../store/settingsStore'
 import { SessionManager } from '../ssh/sessionManager'
 import { truncateExecOutput } from '../mcp/mcpService'
-import { evaluateCommand } from './commandPolicy'
+import { evaluateCommand, learnFromApproval, learnFromRejection } from './commandPolicy'
 import { resolveModelConfig, ResolvedModelConfig } from './modelConfig'
 import { agentSystemPrompt } from './prompts'
 
@@ -436,7 +436,9 @@ export class AgentService {
       return
     }
     const settings = await this.deps.settings.get()
-    const decision = evaluateCommand(command, settings.commandApprovalMode)
+    const decision = evaluateCommand(command, settings.commandApprovalMode, {
+      allowlist: settings.commandAllowlist
+    })
     if (decision.verdict === 'reject') {
       this.sink.emit({
         type: 'tool-call',
@@ -457,7 +459,7 @@ export class AgentService {
       return
     }
     const requiresApproval = decision.verdict === 'confirm'
-    const reason = decision.verdict === 'confirm' ? decision.reason : undefined
+    const reason = decision.verdict === 'confirm' || decision.learned ? decision.reason : undefined
     this.sink.emit({
       type: 'tool-call',
       requestId: run.requestId,
@@ -472,6 +474,7 @@ export class AgentService {
       const approved = await this.waitForApproval(run, call.id)
       this.throwIfAborted(run)
       if (!approved) {
+        await learnFromRejection(this.deps.settings, command)
         this.sink.emit({
           type: 'tool-result',
           requestId: run.requestId,
@@ -486,6 +489,7 @@ export class AgentService {
         })
         return
       }
+      await learnFromApproval(this.deps.settings, command)
     }
     await this.executeTool(run, call.id, command, history)
   }

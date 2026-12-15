@@ -1,6 +1,7 @@
 import { promises as fs } from 'fs'
 import { isAbsolute, posix } from 'path'
 import {
+  CommandAllowlistEntry,
   CommandApprovalMode,
   CommandRiskLevel,
   ExecCommandResult,
@@ -23,7 +24,7 @@ import {
   AgentTurn,
   MODEL_TIMEOUT_MS
 } from './agentService'
-import { evaluateCommand } from './commandPolicy'
+import { evaluateCommand, learnFromApproval, learnFromRejection } from './commandPolicy'
 import { ResolvedModelConfig, resolveModelConfig } from './modelConfig'
 import { sftpAiExecPrompt, sftpAiPlanPrompt } from './prompts'
 
@@ -136,8 +137,12 @@ export interface SftpExecGateDecision {
  * exec_command 的本地门控：命令策略判定之上叠加删除类强制确认。
  * full 档会把 confirm 降级为 auto，但删除类必须保持人工批准。
  */
-export function decideExecGate(raw: string, mode: CommandApprovalMode): SftpExecGateDecision {
-  const decision = evaluateCommand(raw, mode)
+export function decideExecGate(
+  raw: string,
+  mode: CommandApprovalMode,
+  allowlist?: CommandAllowlistEntry[]
+): SftpExecGateDecision {
+  const decision = evaluateCommand(raw, mode, { allowlist })
   const forced = DELETE_PATTERN.test(raw)
   if (decision.verdict === 'reject') {
     return {
@@ -166,7 +171,13 @@ export function decideExecGate(raw: string, mode: CommandApprovalMode): SftpExec
       requiresApproval: true
     }
   }
-  return { verdict: 'auto', risk: decision.risk, forced, requiresApproval: false }
+  return {
+    verdict: 'auto',
+    risk: decision.risk,
+    reason: decision.learned ? decision.reason : undefined,
+    forced,
+    requiresApproval: false
+  }
 }
 
 function normalizeArgs(input: unknown): Record<string, string> {
@@ -743,24 +754,25 @@ export class SftpAgentService {
       return
     }
     const settings = await this.deps.settings.get()
-    const gate = decideExecGate(command, settings.commandApprovalMode)
+    const gate = decideExecGate(command, settings.commandApprovalMode, settings.commandAllowlist)
     if (gate.verdict === 'reject') {
       this.failStep(run, call.id, base, gate.reason ?? '本地策略拒绝执行', history, gate.risk)
       return
     }
-    if (
-      !(await this.gateApproval(
-        run,
-        call.id,
-        base,
-        gate.requiresApproval,
-        gate.reason,
-        gate.risk,
-        history
-      ))
-    ) {
+    const approved = await this.gateApproval(
+      run,
+      call.id,
+      base,
+      gate.requiresApproval,
+      gate.reason,
+      gate.risk,
+      history
+    )
+    if (!approved) {
+      if (gate.requiresApproval) await learnFromRejection(this.deps.settings, command)
       return
     }
+    if (gate.requiresApproval) await learnFromApproval(this.deps.settings, command)
     try {
       const raw = await this.deps.exec(run.connectionId, command, AGENT_EXEC_TIMEOUT_MS)
       this.throwIfAborted(run)

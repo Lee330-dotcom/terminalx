@@ -103,8 +103,10 @@ function makeHarness(mode: 'auto' | 'ask' | 'full' = 'auto', remoteNames: string
     get: async () => ({
       aiBaseUrl: 'http://ai.local/v1/',
       aiModel: 'test-model',
-      commandApprovalMode: mode
-    })
+      commandApprovalMode: mode,
+      commandAllowlist: []
+    }),
+    update: async (patch: Record<string, unknown>) => patch
   }
   const vault = { get: async () => ({ apiKey: 'sk-test' }) }
   const connections = { listConnections: async () => [META] }

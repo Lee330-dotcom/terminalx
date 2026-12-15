@@ -8,6 +8,7 @@ import {
   ThemeMode
 } from '@shared/types'
 import { isDarkColor } from '@shared/color'
+import { normalizeCommandAllowlist } from '../ai/commandPolicy'
 import { writeJsonAtomic } from './jsonFile'
 
 const DEFAULT_PORT = 8080
@@ -176,6 +177,7 @@ function defaultSettings(): Settings {
     aiBaseUrl: 'https://api.openai.com/v1',
     aiModel: '',
     commandApprovalMode: DEFAULT_COMMAND_APPROVAL_MODE,
+    commandAllowlist: [],
     transferSizeLimitMB: DEFAULT_TRANSFER_SIZE_LIMIT_MB,
     transferConcurrency: DEFAULT_TRANSFER_CONCURRENCY,
     sessionRecordingEnabled: false,
@@ -243,6 +245,7 @@ export class SettingsStore {
           parsed.mcpConfirmTimeoutMs ?? defaults.mcpConfirmTimeoutMs
         ),
         commandApprovalMode: normalizeCommandApprovalMode(parsed.commandApprovalMode),
+        commandAllowlist: normalizeCommandAllowlist(parsed.commandAllowlist),
         terminalFontFamily: normalizeTerminalFontFamily(
           parsed.terminalFontFamily ?? defaults.terminalFontFamily
         ),
@@ -290,6 +293,9 @@ export class SettingsStore {
     }
     if (patch.commandApprovalMode !== undefined) {
       next.commandApprovalMode = normalizeCommandApprovalMode(patch.commandApprovalMode)
+    }
+    if (patch.commandAllowlist !== undefined) {
+      next.commandAllowlist = normalizeCommandAllowlist(patch.commandAllowlist)
     }
     if (patch.uiSkin !== undefined) {
       next.uiSkin = normalizeUiSkin(patch.uiSkin)
@@ -340,6 +346,9 @@ export class SettingsStore {
         parsed.mcpConfirmTimeoutMs ?? current.mcpConfirmTimeoutMs
       ),
       commandApprovalMode: normalizeCommandApprovalMode(parsed.commandApprovalMode),
+      commandAllowlist: normalizeCommandAllowlist(
+        parsed.commandAllowlist ?? current.commandAllowlist
+      ),
       terminalFontFamily: normalizeTerminalFontFamily(
         parsed.terminalFontFamily ?? current.terminalFontFamily
       ),
