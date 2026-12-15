@@ -90,17 +90,14 @@ export const useWorkspaceStore = defineStore('workspace', {
       return this.tabPanes(tabId).filter((p) => p.sessionId !== null && p.status === 'connected')
     },
 
-    /** 开启广播：仅接受同一标签内至少 2 个已连接窗格 */
+    /** 开启广播：接受任意标签内至少 2 个已连接窗格 */
     startBroadcast(paneIds: string[]): boolean {
       const unique = Array.from(new Set(paneIds))
       const panes = unique
         .map((id) => this.panes[id])
         .filter((p): p is PaneState => Boolean(p && p.sessionId && p.status === 'connected'))
       if (panes.length < 2) return false
-      const tabId = panes[0].tabId
-      const members = panes.filter((p) => p.tabId === tabId)
-      if (members.length < 2) return false
-      this.broadcast = { active: true, paneIds: members.map((p) => p.id), tabId }
+      this.broadcast = { active: true, paneIds: panes.map((p) => p.id) }
       return true
     },
 
@@ -110,6 +107,14 @@ export const useWorkspaceStore = defineStore('workspace', {
 
     isPaneBroadcasting(paneId: string): boolean {
       return this.broadcast.active && this.broadcast.paneIds.includes(paneId)
+    },
+
+    /** 标签内是否存在广播成员 */
+    isTabBroadcasting(tabId: string): boolean {
+      return (
+        this.broadcast.active &&
+        this.broadcast.paneIds.some((id) => this.panes[id]?.tabId === tabId)
+      )
     },
 
     /** 广播成员窗格键入时下发的会话 id 列表（含源窗格自身）；非成员返回空 */
@@ -347,7 +352,7 @@ export const useWorkspaceStore = defineStore('workspace', {
         await this.closePaneSession(pane)
         delete this.panes[pane.id]
       }
-      if (this.broadcast.active && this.broadcast.tabId === tabId) this.stopBroadcast()
+      this.pruneBroadcast()
       this.tabs.splice(index, 1)
       if (this.activeTabId === tabId) {
         this.activeTabId = this.tabs.length > 0 ? this.tabs[Math.max(0, index - 1)].id : null

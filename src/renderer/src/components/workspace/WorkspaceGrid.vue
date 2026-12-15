@@ -32,7 +32,7 @@ const dividers = computed(() => layout.value.dividers)
 const broadcastBanner = computed(() => {
   const current = tab.value
   const state = workspace.broadcast
-  if (!current || !state.active || state.tabId !== current.id) return null
+  if (!current || !state.active || !workspace.isTabBroadcasting(current.id)) return null
   const count = state.paneIds.filter((id) => {
     const pane = workspace.panes[id]
     return Boolean(pane?.sessionId && pane.status === 'connected')

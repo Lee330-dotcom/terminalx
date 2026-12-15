@@ -708,12 +708,7 @@ onUnmounted(() => {
                   class="tab-rec-dot"
                   :title="t('recording.recordingNow')"
                 />
-                <span
-                  v-if="
-                    workspaceStore.broadcast.active && workspaceStore.broadcast.tabId === tab.id
-                  "
-                  class="tab-broadcast-badge"
-                >
+                <span v-if="workspaceStore.isTabBroadcasting(tab.id)" class="tab-broadcast-badge">
                   {{ t('broadcast.badge') }}
                 </span>
                 <span v-if="workspaceStore.tabPanes(tab.id).length > 1" class="tab-pane-count">

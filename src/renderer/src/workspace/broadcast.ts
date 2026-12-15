@@ -1,11 +1,10 @@
 export interface BroadcastState {
   active: boolean
   paneIds: string[]
-  tabId: string | null
 }
 
 export function emptyBroadcastState(): BroadcastState {
-  return { active: false, paneIds: [], tabId: null }
+  return { active: false, paneIds: [] }
 }
 
 export type SessionInputSender = (sessionId: string, data: Uint8Array) => void

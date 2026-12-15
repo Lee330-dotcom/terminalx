@@ -13,7 +13,7 @@ const panelPos = ref({ left: 8, top: 6 })
 const selected = ref<string[]>([])
 
 const candidates = computed(() =>
-  workspace.activeTabId ? workspace.connectedPanesInTab(workspace.activeTabId) : []
+  workspace.tabs.flatMap((tab) => workspace.connectedPanesInTab(tab.id))
 )
 const broadcasting = computed(() => workspace.broadcast.active)
 const canOpen = computed(() => broadcasting.value || candidates.value.length >= 2)
@@ -22,6 +22,17 @@ const entryTip = computed(() => {
   if (candidates.value.length < 2) return t('broadcast.needTwo')
   return t('broadcast.entryDesc')
 })
+const panelGroups = computed(() =>
+  workspace.tabs
+    .map((tab) => ({
+      tabId: tab.id,
+      title: tab.title,
+      panes: broadcasting.value
+        ? workspace.tabPanes(tab.id).filter((pane) => workspace.broadcast.paneIds.includes(pane.id))
+        : workspace.connectedPanesInTab(tab.id)
+    }))
+    .filter((group) => group.panes.length > 0)
+)
 
 function updatePanelPos(): void {
   const rect = entryRef.value?.getBoundingClientRect()
@@ -108,18 +119,21 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMouseD
     </el-tooltip>
     <div v-if="panelVisible" class="broadcast-panel" :style="panelPos" role="dialog">
       <div class="broadcast-panel-title">{{ t('broadcast.panelTitle') }}</div>
-      <div v-if="candidates.length === 0" class="broadcast-panel-empty">
+      <div v-if="panelGroups.length === 0" class="broadcast-panel-empty">
         {{ t('broadcast.noSessions') }}
       </div>
       <div class="broadcast-panel-list">
-        <label v-for="pane in candidates" :key="pane.id" class="broadcast-option">
-          <input v-model="selected" type="checkbox" :value="pane.id" :disabled="broadcasting" />
-          <span class="broadcast-option-status" :class="pane.status" />
-          <span class="broadcast-option-title">{{ pane.title || t('ws.paneUntitled') }}</span>
-          <span v-if="pane.sessionType === 'local'" class="broadcast-option-tag">
-            {{ t('local.badge') }}
-          </span>
-        </label>
+        <div v-for="group in panelGroups" :key="group.tabId" class="broadcast-panel-group">
+          <div class="broadcast-panel-group-title">{{ group.title }}</div>
+          <label v-for="pane in group.panes" :key="pane.id" class="broadcast-option">
+            <input v-model="selected" type="checkbox" :value="pane.id" :disabled="broadcasting" />
+            <span class="broadcast-option-status" :class="pane.status" />
+            <span class="broadcast-option-title">{{ pane.title || t('ws.paneUntitled') }}</span>
+            <span v-if="pane.sessionType === 'local'" class="broadcast-option-tag">
+              {{ t('local.badge') }}
+            </span>
+          </label>
+        </div>
       </div>
       <div class="broadcast-panel-actions">
         <template v-if="broadcasting">
@@ -204,6 +218,18 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMouseD
   max-height: 240px;
   overflow-y: auto;
   gap: 1px;
+}
+.broadcast-panel-group + .broadcast-panel-group {
+  margin-top: 4px;
+}
+.broadcast-panel-group-title {
+  padding: 4px 5px 2px;
+  color: var(--tx-text-3);
+  font-size: 10px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .broadcast-option {
   display: flex;

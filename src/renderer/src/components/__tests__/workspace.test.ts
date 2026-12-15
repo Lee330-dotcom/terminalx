@@ -54,10 +54,11 @@ async function mountPane(paneId: string): Promise<VueWrapper> {
 
 async function setupTabWithSessions(
   count: number,
-  titlePrefix = '会话'
+  titlePrefix = '会话',
+  tabTitle = '广播测试'
 ): Promise<{ tabId: string; paneIds: string[] }> {
   const store = useWorkspaceStore()
-  const tab = store.createTab('广播测试')
+  const tab = store.createTab(tabTitle)
   const paneIds = [tab.focusedPaneId]
   for (let i = 1; i < count; i += 1) {
     store.splitPane(paneIds[i - 1], 'x')
@@ -167,9 +168,9 @@ describe('工作区 UI：分屏树渲染', () => {
 })
 
 describe('输入广播：store 状态与生命周期', () => {
-  it('仅同一标签内至少 2 个已连接会话可开启广播', async () => {
+  it('至少 2 个已连接会话可开启广播，支持跨标签选择', async () => {
     const store = useWorkspaceStore()
-    const { paneIds } = await setupTabWithSessions(3)
+    const { tabId: firstTabId, paneIds } = await setupTabWithSessions(3)
     const [p1, p2, p3] = paneIds
 
     store.panes[p2].status = 'connecting'
@@ -181,25 +182,59 @@ describe('输入广播：store 状态与生命周期', () => {
     expect(store.startBroadcast([p1, p1])).toBe(false)
 
     const otherTab = store.createTab('其他标签')
-    store.panes[otherTab.focusedPaneId].sessionId = 'other-sess'
-    store.panes[otherTab.focusedPaneId].status = 'connected'
-    expect(store.startBroadcast([p1, otherTab.focusedPaneId])).toBe(false)
+    const otherPaneId = otherTab.focusedPaneId
+    store.panes[otherPaneId].sessionId = 'other-sess'
+    store.panes[otherPaneId].status = 'connected'
 
-    expect(store.startBroadcast([p1, p2])).toBe(true)
+    expect(store.startBroadcast([p1, otherPaneId])).toBe(true)
     expect(store.broadcast.active).toBe(true)
-    expect(store.broadcast.paneIds).toEqual([p1, p2])
+    expect(store.broadcast.paneIds).toEqual([p1, otherPaneId])
     expect(store.isPaneBroadcasting(p1)).toBe(true)
+    expect(store.isPaneBroadcasting(otherPaneId)).toBe(true)
     expect(store.isPaneBroadcasting(p3)).toBe(false)
-    expect(store.broadcastTargetsFor(p1)).toEqual([
-      store.panes[p1].sessionId,
-      store.panes[p2].sessionId
-    ])
+    expect(store.isTabBroadcasting(firstTabId)).toBe(true)
+    expect(store.isTabBroadcasting(otherTab.id)).toBe(true)
+    expect(store.broadcastTargetsFor(p1)).toEqual([store.panes[p1].sessionId, 'other-sess'])
     expect(store.broadcastTargetsFor(p3)).toEqual([])
 
     store.stopBroadcast()
     expect(store.broadcast.active).toBe(false)
     expect(store.broadcast.paneIds).toEqual([])
+    expect(store.isTabBroadcasting(firstTabId)).toBe(false)
     expect(store.broadcastTargetsFor(p1)).toEqual([])
+  })
+
+  it('跨标签广播可分布多个标签，isTabBroadcasting 按成员标签判定', async () => {
+    const store = useWorkspaceStore()
+    const first = await setupTabWithSessions(1, '会话', '标签一')
+    const second = await setupTabWithSessions(1, '会话', '标签二')
+    const third = await setupTabWithSessions(1, '会话', '标签三')
+    expect(store.startBroadcast([first.paneIds[0], second.paneIds[0], third.paneIds[0]])).toBe(true)
+    expect(store.broadcast.paneIds).toEqual([first.paneIds[0], second.paneIds[0], third.paneIds[0]])
+    expect(store.broadcastTargetsFor(second.paneIds[0])).toEqual([
+      store.panes[first.paneIds[0]].sessionId,
+      store.panes[second.paneIds[0]].sessionId,
+      store.panes[third.paneIds[0]].sessionId
+    ])
+    expect(store.isTabBroadcasting(first.tabId)).toBe(true)
+    expect(store.isTabBroadcasting(second.tabId)).toBe(true)
+    expect(store.isTabBroadcasting(third.tabId)).toBe(true)
+  })
+
+  it('关闭含部分成员的标签时移除该标签成员，其余成员仍继续广播', async () => {
+    const store = useWorkspaceStore()
+    const first = await setupTabWithSessions(2, '会话', '标签一')
+    const second = await setupTabWithSessions(1, '会话', '标签二')
+    expect(store.startBroadcast([...first.paneIds, second.paneIds[0]])).toBe(true)
+
+    await store.closeTab(second.tabId)
+    expect(store.broadcast.active).toBe(true)
+    expect(store.broadcast.paneIds).toEqual(first.paneIds)
+    expect(store.isTabBroadcasting(first.tabId)).toBe(true)
+
+    await store.closeTab(first.tabId)
+    expect(store.broadcast.active).toBe(false)
+    expect(store.broadcast.paneIds).toEqual([])
   })
 
   it('成员断连自动移出，剩余不足 2 个退出广播', async () => {
@@ -307,12 +342,62 @@ describe('输入广播：入口与选择面板', () => {
 
     await wrapper.find('.broadcast-entry-btn').trigger('click')
     await flushPromises()
+    // 广播中面板只展示当前成员
+    expect(wrapper.findAll('.broadcast-option')).toHaveLength(2)
+    expect(
+      wrapper.findAll<HTMLInputElement>('.broadcast-option input').every((i) => i.element.disabled)
+    ).toBe(true)
     const stopBtn = wrapper.find('.broadcast-btn.danger')
     expect(stopBtn.exists()).toBe(true)
     await stopBtn.trigger('click')
     await flushPromises()
     expect(store.broadcast.active).toBe(false)
     expect(wrapper.find('.broadcast-panel').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('面板按标签分组列出所有标签已连接会话并支持跨标签广播', async () => {
+    const store = useWorkspaceStore()
+    const first = await setupTabWithSessions(1, '会话', '标签一')
+    const second = await setupTabWithSessions(1, '会话', '标签二')
+    const wrapper = mount(BroadcastControl, { global: { plugins: [ElementPlus] } })
+    await flushPromises()
+    const entry = wrapper.find('.broadcast-entry-btn')
+    expect(entry.classes()).not.toContain('disabled')
+    await entry.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('.broadcast-panel-group')).toHaveLength(2)
+    expect(wrapper.findAll('.broadcast-panel-group-title').map((el) => el.text())).toEqual([
+      '标签一',
+      '标签二'
+    ])
+    const inputs = wrapper.findAll<HTMLInputElement>('.broadcast-option input')
+    expect(inputs).toHaveLength(2)
+    // 默认勾选当前焦点窗格（标签二的窗格）
+    expect(inputs[1].element.checked).toBe(true)
+    expect(wrapper.find('.broadcast-btn.primary').attributes('disabled')).toBeDefined()
+    await inputs[1].setValue(false)
+    await inputs[0].setValue(true)
+    expect(wrapper.find('.broadcast-btn.primary').attributes('disabled')).toBeDefined()
+    await inputs[1].setValue(true)
+    expect(wrapper.find('.broadcast-btn.primary').attributes('disabled')).toBeUndefined()
+    await wrapper.find('.broadcast-btn.primary').trigger('click')
+    await flushPromises()
+
+    expect(store.broadcast.active).toBe(true)
+    expect(store.broadcast.paneIds).toEqual([first.paneIds[0], second.paneIds[0]])
+    expect(store.isTabBroadcasting(first.tabId)).toBe(true)
+    expect(store.isTabBroadcasting(second.tabId)).toBe(true)
+    expect(wrapper.find('.broadcast-entry-count').text()).toBe('2')
+
+    await wrapper.find('.broadcast-entry-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.broadcast-panel-group')).toHaveLength(2)
+    expect(wrapper.findAll('.broadcast-option')).toHaveLength(2)
+    await wrapper.find('.broadcast-btn.danger').trigger('click')
+    await flushPromises()
+    expect(store.broadcast.active).toBe(false)
     wrapper.unmount()
   })
 
@@ -397,5 +482,40 @@ describe('输入广播：工作区提示条', () => {
     expect(wrapper.find('.broadcast-bar').exists()).toBe(false)
     expect(wrapper.findAll('.broadcast-badge')).toHaveLength(0)
     wrapper.unmount()
+  })
+
+  it('跨标签广播在成员标签显示提示条，非成员标签不显示', async () => {
+    const store = useWorkspaceStore()
+    const first = await setupTabWithSessions(1, '会话', '标签一')
+    const second = await setupTabWithSessions(1, '会话', '标签二')
+    const third = await setupTabWithSessions(1, '会话', '标签三')
+    expect(store.startBroadcast([first.paneIds[0], second.paneIds[0]])).toBe(true)
+
+    const mountTab = (tabId: string): VueWrapper =>
+      mount(WorkspaceGrid, {
+        props: { tabId },
+        global: { plugins: [ElementPlus], stubs: { TerminalView: TerminalViewStub } }
+      })
+    const firstGrid = mountTab(first.tabId)
+    const secondGrid = mountTab(second.tabId)
+    const thirdGrid = mountTab(third.tabId)
+    await flushPromises()
+
+    expect(firstGrid.find('.broadcast-bar').exists()).toBe(true)
+    expect(firstGrid.find('.broadcast-bar').text()).toContain('2')
+    expect(firstGrid.findAll('.broadcast-badge')).toHaveLength(1)
+    expect(secondGrid.find('.broadcast-bar').exists()).toBe(true)
+    expect(secondGrid.findAll('.broadcast-badge')).toHaveLength(1)
+    expect(thirdGrid.find('.broadcast-bar').exists()).toBe(false)
+    expect(thirdGrid.findAll('.broadcast-badge')).toHaveLength(0)
+
+    await secondGrid.find('.broadcast-bar-exit').trigger('click')
+    await flushPromises()
+    expect(store.broadcast.active).toBe(false)
+    expect(firstGrid.find('.broadcast-bar').exists()).toBe(false)
+    expect(secondGrid.find('.broadcast-bar').exists()).toBe(false)
+    firstGrid.unmount()
+    secondGrid.unmount()
+    thirdGrid.unmount()
   })
 })
