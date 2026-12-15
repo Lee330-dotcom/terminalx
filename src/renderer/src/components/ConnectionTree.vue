@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowRight, Folder, Setting } from '@element-plus/icons-vue'
+import { ArrowRight, Folder, MagicStick, Setting } from '@element-plus/icons-vue'
 import { useAppStore } from '../stores/app'
 import { useSessionStore } from '../stores/sessions'
 import { t } from '../i18n'
@@ -16,6 +16,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   changeFilter: [filter: ConnectionFilter]
   openSettings: []
+  openBatchAi: []
 }>()
 
 const store = useAppStore()
@@ -220,6 +221,14 @@ onMounted(() => store.refresh())
       }}</span>
     </div>
 
+    <!-- 批量 AI 运维入口 -->
+    <div class="tree-batch">
+      <button class="tree-batch-btn" @click="emit('openBatchAi')">
+        <el-icon><MagicStick /></el-icon>
+        <span>{{ t('tree.batchAi') }}</span>
+      </button>
+    </div>
+
     <!-- 右键菜单 -->
     <div
       v-if="menu.visible"
@@ -385,5 +394,31 @@ onMounted(() => store.refresh())
 }
 .menu-item.danger {
   color: var(--tx-danger);
+}
+
+.tree-batch {
+  margin-top: auto;
+  padding-top: 10px;
+}
+.tree-batch-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  border: 1px solid var(--tx-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tx-accent);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.tree-batch-btn:hover {
+  background: var(--tx-accent-soft);
+  border-color: color-mix(in srgb, var(--tx-accent) 45%, transparent);
 }
 </style>

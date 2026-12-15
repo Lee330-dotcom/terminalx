@@ -129,6 +129,27 @@ describe('传输并发设置', () => {
   })
 })
 
+describe('批量运维并发设置', () => {
+  it('默认并发数为 5', async () => {
+    const s = await store.get()
+    expect(s.batchAiConcurrency).toBe(5)
+  })
+
+  it('update 把并发数钳制到 1–20，非法值回落 5', async () => {
+    expect((await store.update({ batchAiConcurrency: 0 })).batchAiConcurrency).toBe(1)
+    expect((await store.update({ batchAiConcurrency: 99 })).batchAiConcurrency).toBe(20)
+    expect((await store.update({ batchAiConcurrency: 'many' as never })).batchAiConcurrency).toBe(5)
+    expect((await store.update({ batchAiConcurrency: 10.6 })).batchAiConcurrency).toBe(11)
+  })
+
+  it('旧配置缺字段时补默认值', async () => {
+    const legacyDir = await fs.mkdtemp(join(tmpdir(), 'terminalx-settings-'))
+    await fs.writeFile(join(legacyDir, 'settings.json'), JSON.stringify({ mcpPort: 9999 }), 'utf8')
+    const s = await new SettingsStore(join(legacyDir, 'settings.json')).get()
+    expect(s.batchAiConcurrency).toBe(5)
+  })
+})
+
 describe('终端外观设置', () => {
   it('默认值：13px / 行高 1.2 / 方块光标 / 闪烁', async () => {
     const s = await store.get()

@@ -5,6 +5,7 @@ import {
   AiChatEvent,
   AiChunkEvent,
   AiDoneEvent,
+  BatchAiEvent,
   HostKeyPrompt,
   IpcChannels,
   McpActivityEvent,
@@ -168,6 +169,18 @@ const api: RendererApi = {
     const listener: (e: IpcRendererEvent, ev: SftpAiEvent) => void = (_e, ev) => cb(ev)
     ipcRenderer.on(IpcChannels.evSftpAi, listener)
     return () => ipcRenderer.removeListener(IpcChannels.evSftpAi, listener)
+  },
+  batchAiStart: (request) => ipcRenderer.invoke(IpcChannels.batchAiStart, request),
+  batchAiApprove: (requestId, approved, highRiskConfirmed) =>
+    ipcRenderer.invoke(IpcChannels.batchAiApprove, requestId, approved, highRiskConfirmed),
+  batchAiCancel: (requestId) => ipcRenderer.send(IpcChannels.batchAiCancel, requestId),
+  batchAiRetry: (requestId, connectionId) =>
+    ipcRenderer.invoke(IpcChannels.batchAiRetry, requestId, connectionId),
+  batchAiExportCsv: (requestId) => ipcRenderer.invoke(IpcChannels.batchAiExportCsv, requestId),
+  onBatchAiEvent: (cb): (() => void) => {
+    const listener: (e: IpcRendererEvent, ev: BatchAiEvent) => void = (_e, ev) => cb(ev)
+    ipcRenderer.on(IpcChannels.evBatchAi, listener)
+    return () => ipcRenderer.removeListener(IpcChannels.evBatchAi, listener)
   },
   listTransferRecords: () => ipcRenderer.invoke(IpcChannels.transferRecordsList),
   removeTransferRecord: (id) => ipcRenderer.invoke(IpcChannels.transferRecordsRemove, id),

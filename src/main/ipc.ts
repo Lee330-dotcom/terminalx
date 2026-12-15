@@ -4,6 +4,7 @@ import {
   AiAnalysisRequest,
   AiChatConversation,
   AiChatStartRequest,
+  BatchAiStartRequest,
   ConnectionInput,
   IpcChannels,
   ImportApplyRequest,
@@ -360,6 +361,42 @@ export function registerIpcHandlers(ctx: AppContext): void {
       const opts = {
         defaultPath: `session-summary-${stamp}.md`,
         filters: [{ name: 'Markdown', extensions: ['md'] }]
+      }
+      const result = win
+        ? await dialog.showSaveDialog(win, opts)
+        : await dialog.showSaveDialog(opts)
+      if (result.canceled || !result.filePath) return null
+      await fs.writeFile(result.filePath, content, 'utf8')
+      return { path: result.filePath }
+    }
+  )
+
+  // ---- 多主机批量 AI 运维（B6）----
+  ipcMain.handle(IpcChannels.batchAiStart, (_e, request: BatchAiStartRequest) =>
+    ctx.batchAi.start(request)
+  )
+  ipcMain.handle(
+    IpcChannels.batchAiApprove,
+    (_e, requestId: string, approved: boolean, highRiskConfirmed?: boolean) =>
+      ctx.batchAi.approve(requestId, approved === true, highRiskConfirmed === true)
+  )
+  ipcMain.on(IpcChannels.batchAiCancel, (_e, requestId: string) => ctx.batchAi.cancel(requestId))
+  ipcMain.handle(IpcChannels.batchAiRetry, (_e, requestId: string, connectionId: string) =>
+    ctx.batchAi.retry(requestId, connectionId)
+  )
+  ipcMain.handle(
+    IpcChannels.batchAiExportCsv,
+    async (e, requestId: string): Promise<{ path: string } | null> => {
+      const content = ctx.batchAi.buildCsv(requestId)
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const d = new Date()
+      const pad = (n: number): string => String(n).padStart(2, '0')
+      const stamp =
+        `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}` +
+        `-${pad(d.getHours())}${pad(d.getMinutes())}`
+      const opts = {
+        defaultPath: `batch-ai-${stamp}.csv`,
+        filters: [{ name: 'CSV', extensions: ['csv'] }]
       }
       const result = win
         ? await dialog.showSaveDialog(win, opts)

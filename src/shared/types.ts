@@ -155,6 +155,8 @@ export interface Settings {
   commandApprovalMode: CommandApprovalMode
   /** 命令自动放行规则（学习沉淀或手动添加） */
   commandAllowlist: CommandAllowlistEntry[]
+  /** 多主机批量 AI 运维的并发主机数（1-20） */
+  batchAiConcurrency: number
   /** 单文件传输大小上限（MB），超过该大小的文件会被拒绝传输 */
   transferSizeLimitMB: number
   /** 传输队列并发数（1-4） */
@@ -694,6 +696,73 @@ export type SftpAiEvent =
   | ({ type: 'step'; requestId: string } & SftpAiStepInfo)
   | { type: 'done'; requestId: string; error?: string; cancelled?: boolean }
 
+// ---- 多主机批量 AI 运维（B6）----
+
+export interface BatchAiHostMeta {
+  connectionId: string
+  name: string
+  address: string
+}
+
+/** 计划步骤：命令原文 + 用途 + 本地策略判定结果 */
+export interface BatchAiPlanStep {
+  command: string
+  purpose: string
+  verdict: 'auto' | 'confirm' | 'reject'
+  risk: CommandRiskLevel
+  reason: string
+  requiresApproval: boolean
+}
+
+export interface BatchAiStartRequest {
+  requestId: string
+  connectionIds: string[]
+  text: string
+}
+
+export type BatchAiStepStatus = 'ok' | 'failed' | 'skipped'
+
+export interface BatchAiStepResult {
+  command: string
+  purpose: string
+  status: BatchAiStepStatus
+  exitCode: number | null
+  durationMs: number
+  output: string
+  error?: string
+}
+
+export type BatchAiHostStatus = 'pending' | 'running' | 'ok' | 'failed' | 'cancelled'
+
+export interface BatchAiHostResult {
+  connectionId: string
+  name: string
+  address: string
+  status: BatchAiHostStatus
+  durationMs: number
+  error?: string
+  steps: BatchAiStepResult[]
+}
+
+export type BatchAiEvent =
+  | {
+      type: 'plan'
+      requestId: string
+      summary: string
+      steps: BatchAiPlanStep[]
+      hosts: BatchAiHostMeta[]
+      concurrency: number
+      highRisk: boolean
+    }
+  | { type: 'host'; requestId: string; host: BatchAiHostResult }
+  | {
+      type: 'done'
+      requestId: string
+      hosts: BatchAiHostResult[]
+      error?: string
+      cancelled?: boolean
+    }
+
 // ---- 导入 ----
 
 export type ImportKind = 'bastion' | 'template'
@@ -968,6 +1037,11 @@ export const IpcChannels = {
   recordingAiStart: 'recording-ai:start',
   recordingAiCancel: 'recording-ai:cancel',
   recordingSummaryExport: 'recording-summary:export',
+  batchAiStart: 'batch-ai:start',
+  batchAiApprove: 'batch-ai:approve',
+  batchAiCancel: 'batch-ai:cancel',
+  batchAiRetry: 'batch-ai:retry',
+  batchAiExportCsv: 'batch-ai:export-csv',
   // 主进程 -> 渲染进程事件
   evAiChunk: 'ev:ai:chunk',
   evAiDone: 'ev:ai:done',
@@ -987,7 +1061,8 @@ export const IpcChannels = {
   evSftpAi: 'ev:sftp-ai',
   evUpdateProgress: 'ev:update:progress',
   evRecordingState: 'ev:recording:state',
-  evRecordingAi: 'ev:recording-ai'
+  evRecordingAi: 'ev:recording-ai',
+  evBatchAi: 'ev:batch-ai'
 } as const
 
 /** 会话录制元数据（加密文件首条事件） */
@@ -1331,4 +1406,20 @@ export interface RendererApi {
   sftpAiCancel(requestId: string): void
   /** 订阅 SFTP 助理事件（delta / plan / step / done） */
   onSftpAiEvent(cb: (ev: SftpAiEvent) => void): () => void
+  /** 发起多主机批量 AI 运维：生成计划并等待批准 */
+  batchAiStart(request: BatchAiStartRequest): Promise<void>
+  /** 应答计划审批；高危计划需 highRiskConfirmed 为 true 才会放行 */
+  batchAiApprove(
+    requestId: string,
+    approved: boolean,
+    highRiskConfirmed: boolean
+  ): Promise<{ ok: boolean; error?: string }>
+  /** 取消在途批量任务 */
+  batchAiCancel(requestId: string): void
+  /** 单独重试某台失败主机 */
+  batchAiRetry(requestId: string, connectionId: string): Promise<void>
+  /** 导出结果对比 CSV，取消返回 null */
+  batchAiExportCsv(requestId: string): Promise<{ path: string } | null>
+  /** 订阅批量运维事件（plan / host / done） */
+  onBatchAiEvent(cb: (ev: BatchAiEvent) => void): () => void
 }

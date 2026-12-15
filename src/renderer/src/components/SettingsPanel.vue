@@ -207,6 +207,7 @@ const mcpConnections = ref<ConnectionWithStatus[]>([])
 const closeButtonAction = ref<'quit' | 'hide'>('hide')
 const transferSizeLimitMB = ref(1024)
 const transferConcurrency = ref(2)
+const batchAiConcurrency = ref(5)
 const aiBaseUrl = ref('')
 const aiModel = ref('')
 const aiKeyInput = ref('')
@@ -298,6 +299,7 @@ function syncLocalRefs(): void {
   closeButtonAction.value = s.closeButtonAction
   transferSizeLimitMB.value = s.transferSizeLimitMB
   transferConcurrency.value = s.transferConcurrency
+  batchAiConcurrency.value = s.batchAiConcurrency
   syncLocalShellRefs()
 }
 
@@ -1632,6 +1634,26 @@ onUnmounted(() => {
                 </div>
               </div>
               <div class="diagnose-note">{{ t('ai.diagnoseNote') }}</div>
+            </SettingsGroup>
+
+            <SettingsGroup
+              :title="t('batchAi.settingsTitle')"
+              :description="t('batchAi.settingsDesc')"
+            >
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('batchAi.concurrencyLabel') }}</div>
+                </div>
+                <el-input-number
+                  v-model="batchAiConcurrency"
+                  :min="1"
+                  :max="20"
+                  :step="1"
+                  size="small"
+                  style="width: 140px"
+                  @change="save({ batchAiConcurrency })"
+                />
+              </div>
             </SettingsGroup>
 
             <p class="settings-inline-note">{{ t('ai.readonlyNote') }}</p>

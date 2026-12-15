@@ -28,6 +28,9 @@ export const DEFAULT_MCP_CONFIRM_TIMEOUT_MS = 120_000
 export const MCP_CONFIRM_TIMEOUT_RANGE = { min: 5_000, max: 600_000 } as const
 /** 命令确认模式默认值：只读白名单自动执行，写命令弹窗确认 */
 export const DEFAULT_COMMAND_APPROVAL_MODE: CommandApprovalMode = 'auto'
+/** 多主机批量 AI 运维并发数默认值与允许范围 */
+export const DEFAULT_BATCH_AI_CONCURRENCY = 5
+export const BATCH_AI_CONCURRENCY_RANGE = { min: 1, max: 20 } as const
 /** 终端外观默认值（内存约束与 UI 选项共用） */
 export const TERMINAL_FONT_SIZE_RANGE = { min: 10, max: 24 } as const
 export const TERMINAL_LINE_HEIGHT_RANGE = { min: 1.0, max: 2.0 } as const
@@ -111,6 +114,15 @@ export function normalizeTransferConcurrency(value: unknown): number {
   return rounded
 }
 
+/** 批量运维并发数钳制到 1–20；非法值回落默认 5。 */
+export function normalizeBatchAiConcurrency(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_BATCH_AI_CONCURRENCY
+  const rounded = Math.round(value)
+  if (rounded < BATCH_AI_CONCURRENCY_RANGE.min) return BATCH_AI_CONCURRENCY_RANGE.min
+  if (rounded > BATCH_AI_CONCURRENCY_RANGE.max) return BATCH_AI_CONCURRENCY_RANGE.max
+  return rounded
+}
+
 /** 本地终端配置的默认值：shell 留空表示按平台自动选择。 */
 export function defaultLocalShellConfig(): LocalShellConfig {
   return { shell: '', args: [], cwd: '', env: {} }
@@ -178,6 +190,7 @@ function defaultSettings(): Settings {
     aiModel: '',
     commandApprovalMode: DEFAULT_COMMAND_APPROVAL_MODE,
     commandAllowlist: [],
+    batchAiConcurrency: DEFAULT_BATCH_AI_CONCURRENCY,
     transferSizeLimitMB: DEFAULT_TRANSFER_SIZE_LIMIT_MB,
     transferConcurrency: DEFAULT_TRANSFER_CONCURRENCY,
     sessionRecordingEnabled: false,
@@ -246,6 +259,9 @@ export class SettingsStore {
         ),
         commandApprovalMode: normalizeCommandApprovalMode(parsed.commandApprovalMode),
         commandAllowlist: normalizeCommandAllowlist(parsed.commandAllowlist),
+        batchAiConcurrency: normalizeBatchAiConcurrency(
+          parsed.batchAiConcurrency ?? defaults.batchAiConcurrency
+        ),
         terminalFontFamily: normalizeTerminalFontFamily(
           parsed.terminalFontFamily ?? defaults.terminalFontFamily
         ),
@@ -296,6 +312,9 @@ export class SettingsStore {
     }
     if (patch.commandAllowlist !== undefined) {
       next.commandAllowlist = normalizeCommandAllowlist(patch.commandAllowlist)
+    }
+    if (patch.batchAiConcurrency !== undefined) {
+      next.batchAiConcurrency = normalizeBatchAiConcurrency(patch.batchAiConcurrency)
     }
     if (patch.uiSkin !== undefined) {
       next.uiSkin = normalizeUiSkin(patch.uiSkin)
@@ -348,6 +367,9 @@ export class SettingsStore {
       commandApprovalMode: normalizeCommandApprovalMode(parsed.commandApprovalMode),
       commandAllowlist: normalizeCommandAllowlist(
         parsed.commandAllowlist ?? current.commandAllowlist
+      ),
+      batchAiConcurrency: normalizeBatchAiConcurrency(
+        parsed.batchAiConcurrency ?? current.batchAiConcurrency
       ),
       terminalFontFamily: normalizeTerminalFontFamily(
         parsed.terminalFontFamily ?? current.terminalFontFamily

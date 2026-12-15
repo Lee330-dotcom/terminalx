@@ -35,6 +35,7 @@ const SETTINGS: Settings = {
   aiModel: 'gpt-4o-mini',
   commandApprovalMode: 'auto',
   commandAllowlist: [],
+  batchAiConcurrency: 5,
   transferSizeLimitMB: 1024,
   transferConcurrency: 2,
   sessionRecordingEnabled: false,

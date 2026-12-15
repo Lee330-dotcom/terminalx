@@ -35,6 +35,7 @@ import HostKeyDialog from './components/HostKeyDialog.vue'
 import McpConfirmDialog from './components/McpConfirmDialog.vue'
 import McpActivityPanel from './components/McpActivityPanel.vue'
 import RecordingsDialog from './components/RecordingsDialog.vue'
+import BatchAiDialog from './components/BatchAiDialog.vue'
 import SnippetRunnerDialog from './components/SnippetRunnerDialog.vue'
 import WorkspaceGrid from './components/workspace/WorkspaceGrid.vue'
 import { useWorkspaceStore, PaneState } from './stores/workspace'
@@ -73,6 +74,7 @@ const cloneFromId = ref('')
 const settingsVisible = ref(false)
 const importVisible = ref(false)
 const recordingsVisible = ref(false)
+const batchAiVisible = ref(false)
 /** 正在加密录制的会话（标签红点） */
 const recordingSessions = ref<Set<string>>(new Set())
 let unsubRecordingState: (() => void) | null = null
@@ -610,6 +612,7 @@ onUnmounted(() => {
             :auto-expand-recent="workspaceStore.tabs.length > 0 && connectionCenterVisible"
             @change-filter="filter = $event"
             @open-settings="settingsVisible = true"
+            @open-batch-ai="batchAiVisible = true"
           />
         </aside>
 
@@ -850,6 +853,7 @@ onUnmounted(() => {
       />
       <SettingsPanel v-model:visible="settingsVisible" />
       <RecordingsDialog v-model:visible="recordingsVisible" />
+      <BatchAiDialog v-model:visible="batchAiVisible" />
       <ImportDialog v-model:visible="importVisible" @imported="appStore.refresh()" />
       <HostKeyDialog />
       <McpConfirmDialog />

@@ -283,3 +283,31 @@ export function recordingSummaryMessages(input: RecordingSummaryPromptInput): Ch
     }
   ]
 }
+
+export interface BatchAiPlanPromptInput {
+  text: string
+  hostCount: number
+  maxSteps: number
+}
+
+export function batchAiPlanPrompt(input: BatchAiPlanPromptInput): ChatMessage[] {
+  const system = [
+    '你是 terminalX 内置的多主机批量运维助理，负责把用户的一句话任务拆成可在目标主机上统一执行的命令计划。',
+    '规则：',
+    '1. 你现在不能执行任何命令，也不要声称已经执行。',
+    `2. 计划步骤数 1~${input.maxSteps} 个，按顺序在每台主机上执行。`,
+    '3. 每条 command 必须是单行、非交互、可自行退出的 shell 命令；不要使用 sudo、vim/top/less 等交互程序，不要包含管道到交互式命令或长期驻留的命令。',
+    '4. 命令会通过独立 exec 通道在各主机并行执行，不会注入用户终端。',
+    '5. 不要在每条命令前加主机名或说明，不要包含密码、密钥、令牌等敏感值。',
+    '6. 输出简洁的中文 purpose 说明该步骤目的。',
+    '7. 只输出一个 ```json 围栏块，不要输出其他内容，格式：',
+    '```json',
+    '{"summary":"一句话目标","steps":[{"command":"df -h","purpose":"查看磁盘使用率"}]}',
+    '```'
+  ].join('\n')
+  const user = [`目标主机数：${input.hostCount}`, `任务：${input.text}`].join('\n')
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: user }
+  ]
+}
