@@ -12,6 +12,7 @@ import {
   McpClientServerInput,
   ProbeTarget,
   RecordingAiStartRequest,
+  RunbookStartRequest,
   Settings,
   SftpAiStartRequest,
   SnippetInput,
@@ -386,6 +387,38 @@ export function registerIpcHandlers(ctx: AppContext): void {
         : await dialog.showSaveDialog(opts)
       if (result.canceled || !result.filePath) return null
       await fs.writeFile(result.filePath, content, 'utf8')
+      return { path: result.filePath }
+    }
+  )
+
+  // ---- Runbook 自动生成（C3）----
+  ipcMain.handle(IpcChannels.runbookStart, (_e, request: RunbookStartRequest) =>
+    ctx.runbook.start(request)
+  )
+  ipcMain.on(IpcChannels.runbookCancel, (_e, requestId: string) => ctx.runbook.cancel(requestId))
+  ipcMain.handle(
+    IpcChannels.runbookExportScript,
+    async (e, name: string, script: string): Promise<{ path: string } | null> => {
+      if (typeof script !== 'string' || !script.trim()) throw new Error('脚本内容为空')
+      if (script.length > 256_000) throw new Error('脚本内容过大，无法导出')
+      const safeName =
+        (typeof name === 'string' ? name : '')
+          .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
+          .replace(/\s+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 60) || 'runbook'
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const opts = {
+        defaultPath: `${safeName}.sh`,
+        filters: [{ name: 'Shell script', extensions: ['sh'] }]
+      }
+      const result = win
+        ? await dialog.showSaveDialog(win, opts)
+        : await dialog.showSaveDialog(opts)
+      if (result.canceled || !result.filePath) return null
+      const content = script.endsWith('\n') ? script : `${script}\n`
+      await fs.writeFile(result.filePath, content, { encoding: 'utf8', mode: 0o755 })
+      await fs.chmod(result.filePath, 0o755).catch(() => undefined)
       return { path: result.filePath }
     }
   )

@@ -1135,6 +1135,9 @@ export const IpcChannels = {
   recordingAiStart: 'recording-ai:start',
   recordingAiCancel: 'recording-ai:cancel',
   recordingSummaryExport: 'recording-summary:export',
+  runbookStart: 'runbook:start',
+  runbookCancel: 'runbook:cancel',
+  runbookExportScript: 'runbook:export-script',
   batchAiStart: 'batch-ai:start',
   batchAiApprove: 'batch-ai:approve',
   batchAiCancel: 'batch-ai:cancel',
@@ -1166,6 +1169,7 @@ export const IpcChannels = {
   evUpdateProgress: 'ev:update:progress',
   evRecordingState: 'ev:recording:state',
   evRecordingAi: 'ev:recording-ai',
+  evRunbook: 'ev:runbook',
   evBatchAi: 'ev:batch-ai'
 } as const
 
@@ -1214,6 +1218,48 @@ export interface RecordingAiStartRequest {
 export type RecordingAiEvent =
   | { type: 'delta'; requestId: string; delta: string }
   | { type: 'done'; requestId: string; error?: string; cancelled?: boolean }
+
+/** Runbook 自动生成（C3）单次最多纳入的录制条数 */
+export const RUNBOOK_MAX_RECORDINGS = 12
+
+export interface RunbookStartRequest {
+  requestId: string
+  /** 自然语言沉淀需求 */
+  instruction: string
+  /** 指定录制 id；为空时按 sinceDays 从录制列表筛选 */
+  recordingIds?: string[]
+  /** 自动筛选最近天数；0 表示全部，缺省 7 */
+  sinceDays?: number
+}
+
+export interface RunbookParameter {
+  name: string
+  description: string
+  defaultValue?: string
+}
+
+export interface RunbookDraft {
+  name: string
+  description: string
+  /** A2 快捷命令参数模板，使用 {name} 占位符 */
+  command: string
+  /** 可独立运行的 bash 脚本 */
+  script: string
+  parameters: RunbookParameter[]
+  recordingCount: number
+  truncated: boolean
+  totalChars: number
+}
+
+export type RunbookEvent =
+  | { type: 'delta'; requestId: string; delta: string }
+  | {
+      type: 'done'
+      requestId: string
+      runbook?: RunbookDraft
+      error?: string
+      cancelled?: boolean
+    }
 
 export interface SessionDataEvent {
   sessionId: string
@@ -1366,6 +1412,12 @@ export interface RendererApi {
   /** 导出 AI 摘要为 Markdown 文件；取消时为 null */
   exportRecordingSummary(content: string): Promise<{ path: string } | null>
   onRecordingState(cb: (ev: RecordingStateEvent) => void): () => void
+  /** Runbook 自动生成（C3）：从多条本地录制流式提炼可复用 Runbook */
+  runbookStart(request: RunbookStartRequest): Promise<void>
+  runbookCancel(requestId: string): void
+  onRunbookEvent(cb: (ev: RunbookEvent) => void): () => void
+  /** 导出 Runbook 的 Shell 脚本文件；取消时为 null */
+  exportRunbookScript(name: string, script: string): Promise<{ path: string } | null>
   aiStatus(): Promise<AiStatus>
   /** 发起只读分析，请求在后台流式推送；调用方需先自行生成 requestId */
   aiAnalyze(request: AiAnalysisRequest): Promise<void>

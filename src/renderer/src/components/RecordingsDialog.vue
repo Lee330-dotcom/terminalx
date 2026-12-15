@@ -5,6 +5,7 @@ import { Terminal } from '@xterm/xterm'
 import { RecordingData, RecordingSummary } from '@shared/types'
 import { t } from '../i18n'
 import { renderMarkdown } from '../utils/markdown'
+import RunbookPanel from './RunbookPanel.vue'
 import { useAppStore } from '../stores/app'
 import { useSettingsStore } from '../stores/settings'
 import { onThemeChange, themeTokensOrDefault } from '../theme'
@@ -22,6 +23,7 @@ const loading = ref(false)
 const current = ref<RecordingData | null>(null)
 const currentSummary = ref<RecordingSummary | null>(null)
 const currentTitle = ref('')
+const showRunbook = ref(false)
 
 // ---- AI 摘要（B4） ----
 const summaryText = ref('')
@@ -159,6 +161,7 @@ watch(
     if (visible) {
       current.value = null
       currentTitle.value = ''
+      showRunbook.value = false
       cancelSummary()
       resetSummary()
       void refresh()
@@ -167,11 +170,21 @@ watch(
       disposeTerminal()
       cancelSummary()
       resetSummary()
+      showRunbook.value = false
     }
   }
 )
 
+function openRunbook(): void {
+  cancelSummary()
+  resetSummary()
+  current.value = null
+  currentSummary.value = null
+  showRunbook.value = true
+}
+
 async function openRecording(summary: RecordingSummary): Promise<void> {
+  showRunbook.value = false
   cancelSummary()
   resetSummary()
   try {
@@ -381,7 +394,22 @@ onBeforeUnmount(() => {
     append-to-body
     destroy-on-close
   >
-    <div v-if="!current" class="rec-list">
+    <RunbookPanel v-if="showRunbook" @back="showRunbook = false" />
+
+    <div v-else-if="!current" class="rec-list">
+      <div v-if="!loading" class="rec-list-head">
+        <span class="rec-list-count">
+          {{ t('runbook.recordingsCount', { n: recordings.length }) }}
+        </span>
+        <button
+          class="rec-btn primary"
+          :disabled="recordings.length === 0"
+          :title="recordings.length === 0 ? t('runbook.noRecordings') : t('runbook.entryDesc')"
+          @click="openRunbook"
+        >
+          {{ t('runbook.entry') }}
+        </button>
+      </div>
       <div v-if="loading" class="rec-empty">{{ t('recording.loading') }}</div>
       <div v-else-if="recordings.length === 0" class="rec-empty">{{ t('recording.empty') }}</div>
       <div v-else class="rec-items">
@@ -476,6 +504,17 @@ onBeforeUnmount(() => {
 <style scoped>
 .rec-list {
   min-height: 220px;
+}
+.rec-list-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.rec-list-count {
+  flex: 1 1 auto;
+  color: var(--tx-text-3);
+  font-size: 11px;
 }
 .rec-empty {
   padding: 48px 0;

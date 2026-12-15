@@ -20,6 +20,7 @@ import { AiService } from './ai/aiService'
 import { AgentService } from './ai/agentService'
 import { SftpAgentService } from './ai/sftpAgentService'
 import { RecordingSummaryService } from './ai/recordingSummaryService'
+import { RunbookService } from './ai/runbookService'
 import { BatchAiService } from './ai/batchAiService'
 import { SftpService, SearchEventSink, TransferEventSink } from './ssh/sftpService'
 import { McpService } from './mcp/mcpService'
@@ -72,6 +73,8 @@ export class AppContext {
   readonly recordings: SessionRecorder
   /** 录制 AI 摘要（B4）：本地录制 → 流式 Markdown 摘要 */
   readonly recordingAi: RecordingSummaryService
+  /** Runbook 自动生成（C3）：多条录制 → 带参数模板的命令与脚本 */
+  readonly runbook: RunbookService
   /** 软件更新（GitHub Releases） */
   readonly updates: UpdateService
 
@@ -333,6 +336,22 @@ export class AppContext {
         emit: (ev) => {
           for (const win of BrowserWindow.getAllWindows()) {
             win.webContents.send(IpcChannels.evRecordingAi, ev)
+          }
+        }
+      }
+    )
+
+    this.runbook = new RunbookService(
+      {
+        settings: this.settings,
+        vault: this.vault,
+        connections: this.connections,
+        recordings: this.recordings
+      },
+      {
+        emit: (ev) => {
+          for (const win of BrowserWindow.getAllWindows()) {
+            win.webContents.send(IpcChannels.evRunbook, ev)
           }
         }
       }

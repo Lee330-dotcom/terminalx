@@ -13,6 +13,7 @@ import {
   MetricsEvent,
   RecordingAiEvent,
   RecordingStateEvent,
+  RunbookEvent,
   RendererApi,
   SessionDataEvent,
   SessionStatusEvent,
@@ -94,6 +95,15 @@ const api: RendererApi = {
     ipcRenderer.on(IpcChannels.evRecordingState, listener)
     return () => ipcRenderer.removeListener(IpcChannels.evRecordingState, listener)
   },
+  runbookStart: (request) => ipcRenderer.invoke(IpcChannels.runbookStart, request),
+  runbookCancel: (requestId) => ipcRenderer.send(IpcChannels.runbookCancel, requestId),
+  onRunbookEvent: (cb): (() => void) => {
+    const listener: (e: IpcRendererEvent, ev: RunbookEvent) => void = (_e, ev) => cb(ev)
+    ipcRenderer.on(IpcChannels.evRunbook, listener)
+    return () => ipcRenderer.removeListener(IpcChannels.evRunbook, listener)
+  },
+  exportRunbookScript: (name, script) =>
+    ipcRenderer.invoke(IpcChannels.runbookExportScript, name, script),
   aiStatus: () => ipcRenderer.invoke(IpcChannels.aiStatus),
   aiAnalyze: (request) => ipcRenderer.invoke(IpcChannels.aiAnalyze, request),
   cancelAi: (requestId) => ipcRenderer.send(IpcChannels.aiCancel, requestId),
