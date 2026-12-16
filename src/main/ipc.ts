@@ -25,10 +25,16 @@ import { buildConnectConfigFromInput } from './ssh/config'
 import { generateKeyPair, scanSshKeys } from './ssh/keyManager'
 import { parseKnownHosts } from './ssh/hostKeyUtils'
 import { applySystemSettings, applyWindowUi } from './uiSettings'
-import { buildPreview, toConnectionInputs } from './import/importService'
+import { buildPreview, TEMPLATE_CSV, toConnectionInputs } from './import/importService'
+import { runBastionOneClick } from './import/bastionImportHost'
 import { detectShells, resolveDefaultShell } from './local/shellDiscovery'
 import { listLocalDir } from './local/localFsService'
 import { saveZmodemFile } from './zmodem/saveService'
+import {
+  applyMcpAgentTool,
+  listMcpAgentTools,
+  previewMcpAgentTool
+} from './mcp/agentIntegrationHost'
 
 const MCP_SETTING_KEYS = ['mcpEnabled', 'mcpPort', 'mcpDisabledTools'] as const
 
@@ -330,6 +336,15 @@ export function registerIpcHandlers(ctx: AppContext): void {
   )
   ipcMain.handle(IpcChannels.mcpClientAuditList, () => ctx.mcpClients.listAudit())
   ipcMain.handle(IpcChannels.mcpClientAuditClear, () => ctx.mcpClients.clearAudit())
+  ipcMain.handle(IpcChannels.mcpAgentTools, () => listMcpAgentTools())
+  ipcMain.handle(IpcChannels.mcpAgentPreview, async (_e, toolId) => {
+    const settings = await ctx.settings.get()
+    return previewMcpAgentTool(toolId, { port: settings.mcpPort, token: settings.mcpToken })
+  })
+  ipcMain.handle(IpcChannels.mcpAgentApply, async (_e, toolId) => {
+    const settings = await ctx.settings.get()
+    return applyMcpAgentTool(toolId, { port: settings.mcpPort, token: settings.mcpToken })
+  })
   ipcMain.handle(IpcChannels.metricsStart, (_e, connectionId: string, intervalMs?: number) => {
     ctx.metrics.start(connectionId, intervalMs)
   })
@@ -545,7 +560,8 @@ export function registerIpcHandlers(ctx: AppContext): void {
     const preview = buildPreview(req.kind, content, existing)
     if (!preview.ok) throw new Error(preview.error ?? '导入预览失败')
     const password = req.kind === 'bastion' ? (req.password ?? null) : null
-    const inputs = toConnectionInputs(preview, req.groupId ?? null, password)
+    const privateKeyFile = req.kind === 'bastion' ? (req.privateKeyFile ?? null) : null
+    const inputs = toConnectionInputs(preview, req.groupId ?? null, password, privateKeyFile)
     // 模板模式：按 host+port+username 注入各行密码
     if (req.kind === 'template' && req.passwordMap) {
       for (const input of inputs) {
@@ -559,5 +575,27 @@ export function registerIpcHandlers(ctx: AppContext): void {
       skippedDuplicates: preview.duplicates,
       skippedErrors: preview.invalid
     }
+  })
+
+  ipcMain.handle(IpcChannels.importDownloadTemplate, async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const opts = {
+      title: '下载导入模板',
+      defaultPath: 'terminalx-import-template.csv',
+      filters: [{ name: 'CSV', extensions: ['csv'] }]
+    }
+    const result = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+    if (result.canceled || !result.filePath) return null
+    await fs.writeFile(result.filePath, TEMPLATE_CSV, 'utf8')
+    return result.filePath
+  })
+
+  ipcMain.handle(IpcChannels.bastionImportStart, (e) => {
+    const parent = BrowserWindow.fromWebContents(e.sender)
+    return runBastionOneClick(parent, (progress) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send(IpcChannels.evBastionImportProgress, progress)
+      }
+    })
   })
 }

@@ -3,6 +3,7 @@ import {
   buildPreview,
   parseBastionCsv,
   parseTemplateCsv,
+  TEMPLATE_CSV,
   toConnectionInputs
 } from '../importService'
 
@@ -70,9 +71,24 @@ describe('模板 CSV 解析', () => {
   })
 
   it('空字段行计入 invalid', () => {
-    const { rows, invalid } = parseTemplateCsv('name,host,port,username,remark\nA,10.0.0.1,22,,备注')
+    const { rows, invalid } = parseTemplateCsv(
+      'name,host,port,username,remark\nA,10.0.0.1,22,,备注'
+    )
     expect(rows).toHaveLength(0)
     expect(invalid).toBe(1)
+  })
+
+  it('带 BOM 的模板表头也可解析', () => {
+    const text = `${TEMPLATE_CSV}web-01,10.0.0.2,22,root,备注`
+    const { rows, invalid } = parseTemplateCsv(text)
+    expect(invalid).toBe(0)
+    expect(rows[0]).toEqual({
+      name: 'web-01',
+      host: '10.0.0.2',
+      port: 22,
+      username: 'root',
+      remark: '备注'
+    })
   })
 })
 
@@ -85,10 +101,7 @@ describe('导入预览与去重', () => {
     expect(preview.total).toBe(3)
     expect(preview.duplicates).toBe(1)
     expect(preview.rows).toHaveLength(2)
-    expect(preview.samples).toEqual([
-      'haieradmin@10.250.4.52',
-      'haieradmin@10.250.9.170'
-    ])
+    expect(preview.samples).toEqual(['haieradmin@10.250.4.52', 'haieradmin@10.250.9.170'])
   })
 
   it('文件内部重复的 username 只导入一次', () => {
@@ -131,5 +144,15 @@ describe('导入输入构造', () => {
     const inputs = toConnectionInputs(preview, null, '')
     expect(inputs[0].password).toBeUndefined()
     expect(inputs[0].groupId).toBeNull()
+  })
+
+  it('指定私钥文件时所有连接改用 privateKey 认证且不带密码', () => {
+    const inputs = toConnectionInputs(preview, null, 'Qingdao3303', '/home/me/.ssh/id_rsa')
+    expect(inputs).toHaveLength(3)
+    for (const input of inputs) {
+      expect(input.authType).toBe('privateKey')
+      expect(input.privateKeyFile).toBe('/home/me/.ssh/id_rsa')
+      expect(input.password).toBeUndefined()
+    }
   })
 })

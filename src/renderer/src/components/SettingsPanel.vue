@@ -29,6 +29,9 @@ import {
   ConnectionWithStatus,
   LocalShellCandidate,
   LocalShellConfig,
+  McpAgentPreview,
+  McpAgentToolId,
+  McpAgentToolInfo,
   McpClientServerInput,
   McpClientServerView,
   McpClientTestResult,
@@ -41,6 +44,7 @@ import {
 } from '@shared/types'
 import { isDarkColor } from '@shared/color'
 import { LEARN_APPROVAL_THRESHOLD, normalizeAllowlistPattern } from '@shared/commandAllowlist'
+import { buildFullConfigJson } from '@shared/mcpAgent'
 import { storeToRefs } from 'pinia'
 import { useSettingsStore } from '../stores/settings'
 import { useHostKeyStore } from '../stores/hostKeys'
@@ -137,6 +141,17 @@ const toolGroups = [
 
 const changelog = [
   {
+    version: 'v1.7.0',
+    date: '2026-12-16',
+    items: [
+      'changelog.v170.1',
+      'changelog.v170.2',
+      'changelog.v170.3',
+      'changelog.v170.4',
+      'changelog.v170.5'
+    ]
+  },
+  {
     version: 'v1.6.0',
     date: '2026-12-15',
     items: [
@@ -219,6 +234,13 @@ const mcpPort = ref(8080)
 const mcpConfirmTimeoutMs = ref(120000)
 /** 「开放主机」清单：MCP 可访问的连接集合 */
 const mcpConnections = ref<ConnectionWithStatus[]>([])
+
+/** Agent 工具集成：本机已安装的工具列表与写入确认弹窗 */
+const mcpAgentTools = ref<McpAgentToolInfo[]>([])
+const mcpAgentBusyId = ref<McpAgentToolId | null>(null)
+const mcpAgentWriting = ref(false)
+const mcpAgentPreview = ref<McpAgentPreview | null>(null)
+const mcpAgentDialogOpen = ref(false)
 
 /** 外部 MCP 服务（AI 助手可调用的外部工具来源） */
 interface McpSecretRow {
@@ -653,6 +675,91 @@ async function copyToken(): Promise<void> {
   else ElMessage.warning(t('ai.copyFailed'))
 }
 
+async function copyFullConfig(successKey: string): Promise<void> {
+  const ok = await copyToClipboard(
+    buildFullConfigJson({ port: mcpPort.value, token: settings.value?.mcpToken ?? '' })
+  )
+  if (ok) ElMessage.success(t(successKey))
+  else ElMessage.warning(t('ai.copyFailed'))
+}
+
+function copyConfig(): Promise<void> {
+  return copyFullConfig('mcp.configCopied')
+}
+
+function copyConfigForDoubao(): Promise<void> {
+  return copyFullConfig('mcp.agentDoubaoCopied')
+}
+
+function copyConfigForOther(): Promise<void> {
+  return copyFullConfig('mcp.agentOtherCopied')
+}
+
+async function loadMcpAgentTools(): Promise<void> {
+  try {
+    mcpAgentTools.value = await window.api.listMcpAgentTools()
+  } catch {
+    mcpAgentTools.value = []
+  }
+}
+
+async function addToAgentTool(tool: McpAgentToolInfo): Promise<void> {
+  if (mcpAgentBusyId.value) return
+  mcpAgentBusyId.value = tool.id
+  try {
+    if (tool.method === 'deeplink') {
+      const result = await window.api.applyMcpAgentTool(tool.id)
+      if (result.ok) ElMessage.success(t('mcp.agentOpened', { name: tool.name }))
+      else ElMessage.error(t('mcp.agentOpenFailed', { name: tool.name, err: result.error ?? '' }))
+      return
+    }
+    const preview = await window.api.previewMcpAgentTool(tool.id)
+    if (preview.error) {
+      ElMessage.error(t('mcp.agentPreviewFailed', { err: preview.error }))
+      return
+    }
+    if (preview.conflict === 'same') {
+      ElMessage.success(t('mcp.agentAlreadySame'))
+      return
+    }
+    mcpAgentPreview.value = preview
+    mcpAgentDialogOpen.value = true
+  } catch (err) {
+    if (tool.method === 'deeplink') {
+      ElMessage.error(t('mcp.agentOpenFailed', { name: tool.name, err: readableIpcError(err) }))
+    } else {
+      ElMessage.error(t('mcp.agentPreviewFailed', { err: readableIpcError(err) }))
+    }
+  } finally {
+    mcpAgentBusyId.value = null
+  }
+}
+
+async function confirmAgentWrite(): Promise<void> {
+  const preview = mcpAgentPreview.value
+  if (!preview || mcpAgentWriting.value) return
+  mcpAgentWriting.value = true
+  try {
+    const result = await window.api.applyMcpAgentTool(preview.toolId)
+    if (result.ok) {
+      ElMessage.success(t('mcp.agentWritten', { name: preview.name }))
+      mcpAgentDialogOpen.value = false
+      mcpAgentPreview.value = null
+    } else {
+      ElMessage.error(t('mcp.agentWriteFailed', { name: preview.name, err: result.error ?? '' }))
+    }
+  } catch (err) {
+    ElMessage.error(t('mcp.agentWriteFailed', { name: preview.name, err: readableIpcError(err) }))
+  } finally {
+    mcpAgentWriting.value = false
+  }
+}
+
+function cancelAgentWrite(): void {
+  mcpAgentDialogOpen.value = false
+  mcpAgentPreview.value = null
+}
+
 async function regenerate(): Promise<void> {
   try {
     await ElMessageBox.confirm(t('mcp.regenerateConfirm'), t('mcp.regenerateTitle'), {
@@ -1054,6 +1161,7 @@ async function load(): Promise<void> {
   syncLocalRefs()
   void loadMcpConnections()
   void loadMcpClientServers()
+  void loadMcpAgentTools()
   await syncAiState()
   appInfo.value = await window.api.getAppInfo()
   if (aiBaseUrl.value.trim() && aiKeySet.value) void loadModels(true)
@@ -1072,6 +1180,7 @@ watch(activeSection, (section) => {
   if (section === 'mcp') {
     void loadMcpConnections()
     void loadMcpClientServers()
+    void loadMcpAgentTools()
   }
 })
 
@@ -1645,6 +1754,47 @@ onUnmounted(() => {
                   <el-button size="small" type="danger" plain @click="regenerate">
                     {{ t('mcp.regenerate') }}
                   </el-button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('mcp.fullConfig') }}</div>
+                  <div class="setting-desc">{{ t('mcp.fullConfigDesc') }}</div>
+                </div>
+                <el-button size="small" @click="copyConfig">{{ t('mcp.copyJson') }}</el-button>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-label">{{ t('mcp.agentTools') }}</div>
+                  <div class="setting-desc">{{ t('mcp.agentToolsDesc') }}</div>
+                </div>
+                <div class="agent-tools">
+                  <div v-if="mcpAgentTools.length" class="agent-tool-list">
+                    <el-button
+                      v-for="tool in mcpAgentTools"
+                      :key="tool.id"
+                      size="small"
+                      :loading="mcpAgentBusyId === tool.id"
+                      :disabled="mcpAgentBusyId !== null && mcpAgentBusyId !== tool.id"
+                      @click="addToAgentTool(tool)"
+                    >
+                      {{ tool.name }}
+                    </el-button>
+                  </div>
+                  <div class="agent-manual-list">
+                    <div class="agent-manual-row">
+                      <span>{{ t('mcp.agentDoubaoHint') }}</span>
+                      <el-button size="small" text @click="copyConfigForDoubao">
+                        {{ t('mcp.agentCopyConfig') }}
+                      </el-button>
+                    </div>
+                    <div class="agent-manual-row">
+                      <span>{{ t('mcp.agentOtherHint') }}</span>
+                      <el-button size="small" text @click="copyConfigForOther">
+                        {{ t('mcp.agentCopyConfig') }}
+                      </el-button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </SettingsGroup>
@@ -2444,6 +2594,35 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+    <el-dialog
+      v-model="mcpAgentDialogOpen"
+      :title="t('mcp.agentWriteTitle', { name: mcpAgentPreview?.name ?? '' })"
+      width="560px"
+      append-to-body
+      @closed="cancelAgentWrite"
+    >
+      <div v-if="mcpAgentPreview" class="agent-write">
+        <div class="agent-write-label">{{ t('mcp.agentTargetPath') }}</div>
+        <code class="agent-write-path">{{ mcpAgentPreview.targetPath }}</code>
+        <div v-if="mcpAgentPreview.conflict === 'different'" class="agent-write-warn">
+          {{ t('mcp.agentOverwrite') }}
+        </div>
+        <div class="agent-write-label">{{ t('mcp.agentContent') }}</div>
+        <pre class="agent-write-snippet">{{ mcpAgentPreview.snippet }}</pre>
+      </div>
+      <template #footer>
+        <el-button size="small" @click="cancelAgentWrite">{{ t('common.cancel') }}</el-button>
+        <el-button
+          size="small"
+          type="primary"
+          :loading="mcpAgentWriting"
+          :disabled="!mcpAgentPreview"
+          @click="confirmAgentWrite"
+        >
+          {{ t('mcp.agentConfirm') }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -2738,6 +2917,72 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.agent-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 560px;
+}
+.agent-tool-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.agent-tool-list .el-button + .el-button {
+  margin-left: 0;
+}
+.agent-manual-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.agent-manual-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--tx-text-3);
+  text-align: right;
+}
+.agent-write {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.agent-write-label {
+  font-size: 12px;
+  color: var(--tx-text-3);
+}
+.agent-write-path {
+  display: block;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: var(--tx-fill);
+  font-size: 12px;
+  word-break: break-all;
+}
+.agent-write-warn {
+  padding: 6px 10px;
+  border-radius: 4px;
+  color: var(--tx-danger);
+  background: color-mix(in srgb, var(--tx-danger) 8%, transparent);
+  font-size: 12px;
+}
+.agent-write-snippet {
+  margin: 0;
+  padding: 10px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: 4px;
+  background: var(--tx-fill);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
 }
 .settings-inline-note {
   padding: 0 4px;

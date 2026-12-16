@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Upload, View, Hide } from '@element-plus/icons-vue'
-import { ImportKind, ImportPreview, ImportResult } from '@shared/types'
+import { Upload, View, Hide, Lightning, Download } from '@element-plus/icons-vue'
+import {
+  BastionImportKeyMode,
+  BastionImportStage,
+  ImportKind,
+  ImportPreview,
+  ImportResult
+} from '@shared/types'
 import { t } from '../i18n'
 
 const props = defineProps<{
@@ -21,6 +27,29 @@ const showPassword = ref(false)
 const preview = ref<ImportPreview | null>(null)
 const loading = ref(false)
 const applying = ref(false)
+const downloadingTemplate = ref(false)
+const oneClickRunning = ref(false)
+const oneClickStage = ref<BastionImportStage>('opening')
+const autoKeyFile = ref('')
+const autoKeyMode = ref<BastionImportKeyMode | null>(null)
+
+const oneClickHint = computed(() =>
+  oneClickRunning.value
+    ? t(`import.oneClickStage.${oneClickStage.value}`)
+    : t('import.oneClickDesc')
+)
+
+let unsubscribeProgress: (() => void) | null = null
+onMounted(() => {
+  unsubscribeProgress =
+    window.api.onBastionImportProgress?.((ev) => {
+      if (oneClickRunning.value) oneClickStage.value = ev.stage
+    }) ?? null
+})
+onUnmounted(() => {
+  unsubscribeProgress?.()
+  unsubscribeProgress = null
+})
 
 watch(
   () => props.visible,
@@ -30,14 +59,69 @@ watch(
     filePath.value = ''
     password.value = ''
     preview.value = null
+    oneClickRunning.value = false
+    oneClickStage.value = 'opening'
+    autoKeyFile.value = ''
+    autoKeyMode.value = null
   }
 )
+
+async function downloadTemplate(): Promise<void> {
+  if (downloadingTemplate.value) return
+  downloadingTemplate.value = true
+  try {
+    const saved = await window.api.downloadImportTemplate()
+    if (saved) ElMessage.success(t('import.templateSaved'))
+  } catch (err) {
+    ElMessage.error(t('app.opFailed').replace('{err}', String(err)))
+  } finally {
+    downloadingTemplate.value = false
+  }
+}
 
 async function pickFile(): Promise<void> {
   const picked = await window.api.openFileDialog()
   if (picked) {
+    autoKeyFile.value = ''
+    autoKeyMode.value = null
     filePath.value = picked
     await loadPreview()
+  }
+}
+
+async function runBastionOneClick(): Promise<void> {
+  if (oneClickRunning.value) return
+  oneClickRunning.value = true
+  oneClickStage.value = 'opening'
+  autoKeyFile.value = ''
+  autoKeyMode.value = null
+  try {
+    const result = await window.api.startBastionImport()
+    if (result.ok && result.filePath && result.privateKeyPath) {
+      filePath.value = result.filePath
+      autoKeyFile.value = result.privateKeyPath
+      autoKeyMode.value = result.keyMode ?? 'existing'
+      password.value = ''
+      await loadPreview()
+      ElMessage.success(
+        result.keyMode === 'generated'
+          ? t('import.oneClickDoneGenerated')
+          : t('import.oneClickDoneExisting')
+      )
+    } else if (result.cancelled) {
+      ElMessage.info(t('import.oneClickCancelled'))
+    } else {
+      ElMessage.error(
+        result.error
+          ? t('import.oneClickFailed', { err: result.error })
+          : t('import.oneClickFailedGeneric')
+      )
+    }
+  } catch (err) {
+    ElMessage.error(t('app.opFailed').replace('{err}', String(err)))
+  } finally {
+    oneClickRunning.value = false
+    oneClickStage.value = 'opening'
   }
 }
 
@@ -66,7 +150,11 @@ async function applyImport(): Promise<void> {
       filePath: filePath.value
     }
     if (activeKind.value === 'bastion') {
-      req.password = password.value
+      if (autoKeyFile.value) {
+        req.privateKeyFile = autoKeyFile.value
+      } else {
+        req.password = password.value
+      }
     }
     const result: ImportResult = await window.api.importApply(req)
     ElMessage.success(
@@ -87,6 +175,24 @@ function switchKind(kind: ImportKind): void {
   activeKind.value = kind
   filePath.value = ''
   preview.value = null
+  autoKeyFile.value = ''
+  autoKeyMode.value = null
+}
+
+function requestClose(): void {
+  if (oneClickRunning.value) {
+    ElMessage.info(t('import.oneClickCloseBlocked'))
+    return
+  }
+  emit('update:visible', false)
+}
+
+function beforeClose(done: () => void): void {
+  if (oneClickRunning.value) {
+    ElMessage.info(t('import.oneClickCloseBlocked'))
+    return
+  }
+  done()
 }
 </script>
 
@@ -95,6 +201,7 @@ function switchKind(kind: ImportKind): void {
     :model-value="visible"
     :title="t('app.import')"
     width="560px"
+    :before-close="beforeClose"
     @update:model-value="emit('update:visible', $event)"
   >
     <div class="import-kind-tabs">
@@ -116,14 +223,29 @@ function switchKind(kind: ImportKind): void {
       </div>
     </div>
 
-    <div v-if="activeKind === 'bastion'" class="import-guide">
-      <p>{{ t('import.guide') }}</p>
-      <p class="import-guide-hint">{{ t('import.guideHint') }}</p>
+    <div v-if="activeKind === 'bastion'" class="import-oneclick">
+      <el-button type="primary" :loading="oneClickRunning" @click="runBastionOneClick">
+        <el-icon v-if="!oneClickRunning"><Lightning /></el-icon>
+        {{ t('import.oneClickBtn') }}
+      </el-button>
+      <span class="import-oneclick-hint" :class="{ active: oneClickRunning }">
+        {{ oneClickHint }}
+      </span>
     </div>
 
     <div class="import-file-row">
       <el-input v-model="filePath" readonly :placeholder="t('import.pickPlaceholder')" />
-      <el-button @click="pickFile" :loading="loading">
+      <el-button
+        v-if="activeKind === 'template'"
+        class="import-template-download"
+        :loading="downloadingTemplate"
+        :disabled="oneClickRunning"
+        @click="downloadTemplate"
+      >
+        <el-icon v-if="!downloadingTemplate"><Download /></el-icon>
+        {{ t('import.downloadTemplate') }}
+      </el-button>
+      <el-button :loading="loading" :disabled="oneClickRunning" @click="pickFile">
         <el-icon><Upload /></el-icon>
         {{ t('import.pickBtn') }}
       </el-button>
@@ -146,7 +268,22 @@ function switchKind(kind: ImportKind): void {
     </div>
 
     <div
-      v-if="activeKind === 'bastion' && preview && preview.rows.length > 0"
+      v-if="activeKind === 'bastion' && preview && preview.rows.length > 0 && autoKeyFile"
+      class="import-key-info"
+    >
+      <div class="import-password-label">{{ t('import.privateKeyLabel') }}</div>
+      <el-input :model-value="autoKeyFile" readonly />
+      <div class="import-key-note">
+        {{
+          autoKeyMode === 'generated'
+            ? t('import.privateKeyGenerated')
+            : t('import.privateKeyExisting')
+        }}
+      </div>
+    </div>
+
+    <div
+      v-if="activeKind === 'bastion' && preview && preview.rows.length > 0 && !autoKeyFile"
       class="import-password"
     >
       <div class="import-password-label">{{ t('import.passwordLabel') }}</div>
@@ -164,10 +301,10 @@ function switchKind(kind: ImportKind): void {
     </div>
 
     <template #footer>
-      <el-button @click="emit('update:visible', false)">{{ t('common.cancel') }}</el-button>
+      <el-button @click="requestClose">{{ t('common.cancel') }}</el-button>
       <el-button
         type="primary"
-        :disabled="!preview || !preview.ok || preview.rows.length === 0"
+        :disabled="oneClickRunning || !preview || !preview.ok || preview.rows.length === 0"
         :loading="applying"
         @click="applyImport"
       >
@@ -206,24 +343,6 @@ function switchKind(kind: ImportKind): void {
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
-.import-guide {
-  background: var(--el-fill-color-light);
-  border-radius: 6px;
-  padding: 12px;
-  margin-bottom: 16px;
-  font-size: 13px;
-  line-height: 1.6;
-}
-.import-guide p {
-  margin: 0 0 8px;
-}
-.import-guide p:last-child {
-  margin-bottom: 0;
-}
-.import-guide-hint {
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-}
 .import-file-row {
   display: flex;
   gap: 8px;
@@ -260,5 +379,27 @@ function switchKind(kind: ImportKind): void {
 }
 .import-password-eye {
   cursor: pointer;
+}
+.import-oneclick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.import-oneclick-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.5;
+}
+.import-oneclick-hint.active {
+  color: var(--el-color-primary);
+}
+.import-key-info {
+  margin-bottom: 16px;
+}
+.import-key-note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

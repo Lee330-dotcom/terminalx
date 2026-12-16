@@ -598,6 +598,49 @@ export interface McpActiveExecution {
   outputTail: string
 }
 
+// ---- MCP 连接信息分享（Agent 工具集成）----
+
+export type McpAgentToolId =
+  | 'qoder'
+  | 'cursor'
+  | 'vscode'
+  | 'trae'
+  | 'claude-code'
+  | 'codex'
+  | 'workbuddy'
+  | 'gemini'
+  | 'antigravity'
+  | 'windsurf'
+
+export type McpAgentToolMethod = 'deeplink' | 'file'
+
+export interface McpAgentToolInfo {
+  id: McpAgentToolId
+  name: string
+  method: McpAgentToolMethod
+}
+
+export type McpAgentConflict = 'none' | 'same' | 'different'
+
+export interface McpAgentPreview {
+  toolId: McpAgentToolId
+  name: string
+  method: McpAgentToolMethod
+  /** 文件类：目标配置文件路径 */
+  targetPath?: string
+  /** 文件类：将写入的配置片段 */
+  snippet?: string
+  /** 文件类：同名条目冲突状态；deeplink 类固定 none */
+  conflict: McpAgentConflict
+  /** 预览失败原因（如现有配置文件解析失败） */
+  error?: string
+}
+
+export interface McpAgentApplyResult {
+  ok: boolean
+  error?: string
+}
+
 /** 一次服务器资源采样（A5 监控面板）。 */
 export interface MetricsSample {
   connectionId: string
@@ -905,9 +948,40 @@ export interface ImportApplyRequest {
   filePath: string
   /** 堡垒机模式：所有连接共用此密码 */
   password?: string
+  /** 堡垒机一键导入：所有连接共用此私钥文件（优先于 password） */
+  privateKeyFile?: string
   /** 模板模式：按 host+port+username 匹配各行密码（可选，缺省走空密码） */
   passwordMap?: Record<string, string>
   groupId?: string | null
+}
+
+export type BastionImportKeyMode = 'existing' | 'generated'
+
+export type BastionImportStage =
+  | 'opening'
+  | 'login-required'
+  | 'logged-in'
+  | 'exporting'
+  | 'exported'
+  | 'key-page'
+  | 'key-select-file'
+  | 'key-generating'
+  | 'key-created'
+
+export interface BastionImportProgress {
+  stage: BastionImportStage
+}
+
+export interface BastionImportResult {
+  ok: boolean
+  cancelled?: boolean
+  error?: string
+  /** 自动导出的 CSV 文件路径 */
+  filePath?: string
+  /** 将应用到全部导入连接的私钥文件路径 */
+  privateKeyPath?: string
+  /** 复用已有密钥 / 新生成密钥并上传公钥 */
+  keyMode?: BastionImportKeyMode
 }
 
 // ---- 本机密钥管理 ----
@@ -1102,6 +1176,8 @@ export const IpcChannels = {
   aiChatHistoryClear: 'ai:chat-history-clear',
   importPreview: 'import:preview',
   importApply: 'import:apply',
+  importDownloadTemplate: 'import:download-template',
+  bastionImportStart: 'bastion-import:start',
   hostKeyList: 'host-key:list',
   hostKeyForget: 'host-key:forget',
   hostKeyImport: 'host-key:import',
@@ -1149,6 +1225,9 @@ export const IpcChannels = {
   mcpClientTest: 'mcp-client:test',
   mcpClientAuditList: 'mcp-client:audit-list',
   mcpClientAuditClear: 'mcp-client:audit-clear',
+  mcpAgentTools: 'mcp-agent:tools',
+  mcpAgentPreview: 'mcp-agent:preview',
+  mcpAgentApply: 'mcp-agent:apply',
   // 主进程 -> 渲染进程事件
   evAiChunk: 'ev:ai:chunk',
   evAiDone: 'ev:ai:done',
@@ -1167,6 +1246,7 @@ export const IpcChannels = {
   evMetrics: 'ev:metrics',
   evSftpAi: 'ev:sftp-ai',
   evUpdateProgress: 'ev:update:progress',
+  evBastionImportProgress: 'ev:bastion-import:progress',
   evRecordingState: 'ev:recording:state',
   evRecordingAi: 'ev:recording-ai',
   evRunbook: 'ev:runbook',
@@ -1498,6 +1578,12 @@ export interface RendererApi {
   openExternal(url: string): Promise<void>
   importPreview(request: ImportPreviewRequest): Promise<ImportPreview>
   importApply(request: ImportApplyRequest): Promise<ImportResult>
+  /** 保存模板导入的 CSV 模板，取消返回 null */
+  downloadImportTemplate(): Promise<string | null>
+  /** 堡垒机一键导入：打开登录页、导出透传访问配置并配置密钥 */
+  startBastionImport(): Promise<BastionImportResult>
+  /** 订阅堡垒机一键导入阶段变化 */
+  onBastionImportProgress(cb: (ev: BastionImportProgress) => void): () => void
   /** 已信任的主机指纹列表 */
   listHostKeys(): Promise<HostKeyRecord[]>
   /** 忘记某台主机的指纹 */
@@ -1590,4 +1676,10 @@ export interface RendererApi {
   listMcpClientAudit(): Promise<McpClientAuditEntry[]>
   /** 清空外部工具调用审计 */
   clearMcpClientAudit(): Promise<void>
+  /** 列出本机已安装且支持一键添加的 Agent 工具 */
+  listMcpAgentTools(): Promise<McpAgentToolInfo[]>
+  /** 预览文件类工具的目标路径、将写入片段与同名冲突 */
+  previewMcpAgentTool(toolId: McpAgentToolId): Promise<McpAgentPreview>
+  /** 执行添加：deeplink 类唤起应用，文件类合并写入配置 */
+  applyMcpAgentTool(toolId: McpAgentToolId): Promise<McpAgentApplyResult>
 }

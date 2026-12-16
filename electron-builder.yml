@@ -17,10 +17,13 @@ asarUnpack:
   # node-pty 自带预编译二进制，必须解包才能被 require 到
   - node_modules/node-pty/**
 mac:
+  entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+    NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
+    NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+    NSCameraUsageDescription: terminalX 需要访问摄像头以完成堡垒机登录身份验证。
+    NSMicrophoneUsageDescription: terminalX 需要访问麦克风以完成堡垒机登录身份验证。
   notarize: false
   target:
     - dmg

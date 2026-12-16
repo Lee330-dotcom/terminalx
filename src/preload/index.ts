@@ -5,6 +5,7 @@ import {
   AiChatEvent,
   AiChunkEvent,
   AiDoneEvent,
+  BastionImportProgress,
   BatchAiEvent,
   HostKeyPrompt,
   IpcChannels,
@@ -198,6 +199,9 @@ const api: RendererApi = {
   testMcpClientServer: (input) => ipcRenderer.invoke(IpcChannels.mcpClientTest, input),
   listMcpClientAudit: () => ipcRenderer.invoke(IpcChannels.mcpClientAuditList),
   clearMcpClientAudit: () => ipcRenderer.invoke(IpcChannels.mcpClientAuditClear),
+  listMcpAgentTools: () => ipcRenderer.invoke(IpcChannels.mcpAgentTools),
+  previewMcpAgentTool: (toolId) => ipcRenderer.invoke(IpcChannels.mcpAgentPreview, toolId),
+  applyMcpAgentTool: (toolId) => ipcRenderer.invoke(IpcChannels.mcpAgentApply, toolId),
   listTransferRecords: () => ipcRenderer.invoke(IpcChannels.transferRecordsList),
   removeTransferRecord: (id) => ipcRenderer.invoke(IpcChannels.transferRecordsRemove, id),
   clearTransferRecords: () => ipcRenderer.invoke(IpcChannels.transferRecordsClear),
@@ -228,6 +232,13 @@ const api: RendererApi = {
   openExternal: (url) => ipcRenderer.invoke(IpcChannels.shellOpenExternal, url),
   importPreview: (request) => ipcRenderer.invoke(IpcChannels.importPreview, request),
   importApply: (request) => ipcRenderer.invoke(IpcChannels.importApply, request),
+  downloadImportTemplate: () => ipcRenderer.invoke(IpcChannels.importDownloadTemplate),
+  startBastionImport: () => ipcRenderer.invoke(IpcChannels.bastionImportStart),
+  onBastionImportProgress: (cb): (() => void) => {
+    const listener: (e: IpcRendererEvent, ev: BastionImportProgress) => void = (_e, ev) => cb(ev)
+    ipcRenderer.on(IpcChannels.evBastionImportProgress, listener)
+    return () => ipcRenderer.removeListener(IpcChannels.evBastionImportProgress, listener)
+  },
   listHostKeys: () => ipcRenderer.invoke(IpcChannels.hostKeyList),
   forgetHostKey: (host, port) => ipcRenderer.invoke(IpcChannels.hostKeyForget, host, port),
   importKnownHosts: (filePath) => ipcRenderer.invoke(IpcChannels.hostKeyImport, filePath),

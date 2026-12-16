@@ -501,7 +501,8 @@ watch(
   background: color-mix(in srgb, var(--tx-panel) 90%, var(--tx-fill));
   color: var(--tx-text-3);
   font-size: 12px;
-  z-index: 1;
+  /* 高于 Element Plus 复选框 inner 的 z-index:1，避免行复选框滚到表头下方时盖住表头 */
+  z-index: 3;
 }
 .row.head:hover {
   background: var(--tx-panel);

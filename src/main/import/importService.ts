@@ -37,6 +37,9 @@ const BASTION_MIN_COLUMNS = 5
 /** 模板导入要求的表头 */
 export const TEMPLATE_HEADER = ['name', 'host', 'port', 'username', 'remark']
 
+/** 下载给用户的模板文件（带 BOM 便于 Excel 直接打开中文） */
+export const TEMPLATE_CSV = `\ufeff${TEMPLATE_HEADER.join(',')}\r\n`
+
 /**
  * 解析单行 CSV，支持双引号包裹与 "" 转义。
  * 堡垒机导出的 username 含 `/`，模板 remark 可能含逗号，都不能用简单 split(',')。
@@ -77,6 +80,7 @@ function parseCsvLine(line: string): string[] {
 
 function splitLines(text: string): string[] {
   return text
+    .replace(/^\ufeff/, '')
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .filter((l) => l.trim() !== '')
@@ -186,7 +190,8 @@ export function buildPreview(
 export function toConnectionInputs(
   preview: ImportPreview,
   groupId: string | null,
-  password: string | null
+  password: string | null,
+  privateKeyFile: string | null = null
 ): Array<import('@shared/types').ConnectionInput> {
   return preview.rows.map((row) => ({
     name: row.name,
@@ -194,8 +199,9 @@ export function toConnectionInputs(
     host: row.host,
     port: row.port,
     username: row.username,
-    authType: 'password' as const,
-    ...(password ? { password } : {}),
+    ...(privateKeyFile
+      ? { authType: 'privateKey' as const, privateKeyFile }
+      : { authType: 'password' as const, ...(password ? { password } : {}) }),
     remark: row.remark,
     color: '#10b981'
   }))
