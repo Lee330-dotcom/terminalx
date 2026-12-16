@@ -17,13 +17,13 @@
 
 ## At a glance
 
-| Area                    | What you can do                                                                                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Connections**         | Organize SSH hosts with groups and favorites, check latency, and sign in with passwords or keys.                                                             |
-| **Terminal**            | Work across tabs and split panes, broadcast input across sessions and tabs, use the command palette, search output, and record sessions.                     |
-| **SFTP**                | Browse remote files, drag and drop transfers, resume queued tasks, and edit files in place.                                                                  |
-| **AI & MCP**            | Analyze sessions, diagnose connections, handle file tasks, run batch operations across hosts, generate runbooks, and connect external MCP servers both ways. |
-| **Safety & appearance** | Keep credentials encrypted locally, verify host fingerprints, configure command approvals, and choose a theme.                                               |
+| Area                    | What you can do                                                                                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Connections**         | Organize SSH hosts with groups and favorites, check latency, sign in with passwords or keys, and import a Qizhi bastion host in one click.                          |
+| **Terminal**            | Work across tabs and split panes, broadcast input across sessions and tabs, use the command palette, search output, and record sessions.                            |
+| **SFTP**                | Browse remote files, drag and drop transfers, resume queued tasks, and edit files in place.                                                                         |
+| **AI & MCP**            | Analyze sessions, diagnose connections, run batch operations, generate runbooks, connect external MCP servers, and add terminalX to local agent tools in one click. |
+| **Safety & appearance** | Keep credentials encrypted locally, verify host fingerprints, configure command approvals, and choose a theme.                                                      |
 
 ## Download
 
