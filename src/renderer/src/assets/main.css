@@ -1,6 +1,11 @@
 @import './base.css';
 @import './skin-winc.css';
 @import './skin-termius.css';
+@import './skin-signal.css';
+@import './skin-phosphor.css';
+@import './skin-linear.css';
+@import './skin-moss.css';
+@import './skin-noir.css';
 
 /* 全局组件微调 */
 

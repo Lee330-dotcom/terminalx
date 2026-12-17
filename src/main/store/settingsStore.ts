@@ -53,9 +53,22 @@ export function normalizeCommandApprovalMode(value: unknown): CommandApprovalMod
     : DEFAULT_COMMAND_APPROVAL_MODE
 }
 
+const UI_SKINS: ReadonlySet<string> = new Set([
+  'default',
+  'winc',
+  'termius',
+  'signal',
+  'phosphor',
+  'linear',
+  'moss',
+  'noir'
+])
+
 /** 界面风格只接受已知值，非法值回落到经典风格。 */
 export function normalizeUiSkin(value: unknown): Settings['uiSkin'] {
-  return value === 'winc' || value === 'termius' ? value : 'default'
+  return typeof value === 'string' && UI_SKINS.has(value)
+    ? (value as Settings['uiSkin'])
+    : 'default'
 }
 
 /** 终端字号钳制到 10–24；非法值回落默认。 */

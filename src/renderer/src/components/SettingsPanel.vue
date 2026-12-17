@@ -448,22 +448,23 @@ function isPresetActive(p: ThemePreset): boolean {
   )
 }
 
-/** 切换界面风格：纸墨 / 深空会按当前明暗自动套用对应预设。 */
+const SKIN_PRESET_IDS: Record<Exclude<UiSkin, 'default'>, { dark: string; light: string }> = {
+  winc: { dark: 'winc-night', light: 'winc-paper' },
+  termius: { dark: 'termius-night', light: 'termius-day' },
+  signal: { dark: 'signal-night', light: 'signal-paper' },
+  phosphor: { dark: 'phosphor-night', light: 'phosphor-day' },
+  linear: { dark: 'linear-night', light: 'linear-day' },
+  moss: { dark: 'moss-night', light: 'moss-day' },
+  noir: { dark: 'noir-night', light: 'noir-day' }
+}
+
+/** 切换界面风格：纸墨 / 深空 / 信号实验室等风格会按当前明暗自动套用对应预设。 */
 async function applySkin(skin: UiSkin): Promise<void> {
   const s = settings.value
   if (!s) return
-  const dark = isDarkColor(s.backgroundColor)
-  const presetId =
-    skin === 'winc'
-      ? dark
-        ? 'winc-night'
-        : 'winc-paper'
-      : skin === 'termius'
-        ? dark
-          ? 'termius-night'
-          : 'termius-day'
-        : null
-  if (presetId) {
+  if (skin !== 'default') {
+    const ids = SKIN_PRESET_IDS[skin]
+    const presetId = isDarkColor(s.backgroundColor) ? ids.dark : ids.light
     const preset = THEME_PRESETS.find((p) => p.id === presetId)
     if (preset) {
       await save({
@@ -1308,18 +1309,24 @@ onUnmounted(() => {
           <!-- 外观设置：按「外观 / 配色 / 界面细节」分组，组内使用连续选项行。 -->
           <template v-if="activeSection === 'theme' && settings">
             <SettingsGroup :title="t('settings.appearanceGroup')">
-              <div class="setting-row">
+              <div class="setting-row skin-row">
                 <div class="setting-copy">
                   <div class="setting-label">{{ t('theme.skin') }}</div>
                   <div class="setting-desc">{{ t('theme.skinDesc') }}</div>
                 </div>
                 <SettingsSegmented
+                  class="skin-segmented"
                   :model-value="settings.uiSkin"
                   :ariaLabel="t('theme.skin')"
                   :options="[
                     { value: 'default', label: t('theme.skinDefault') },
                     { value: 'winc', label: t('theme.skinWinc') },
-                    { value: 'termius', label: t('theme.skinTermius') }
+                    { value: 'termius', label: t('theme.skinTermius') },
+                    { value: 'signal', label: t('theme.skinSignal') },
+                    { value: 'phosphor', label: t('theme.skinPhosphor') },
+                    { value: 'linear', label: t('theme.skinLinear') },
+                    { value: 'moss', label: t('theme.skinMoss') },
+                    { value: 'noir', label: t('theme.skinNoir') }
                   ]"
                   @update:model-value="(v) => applySkin(v as UiSkin)"
                 />
@@ -2776,6 +2783,11 @@ onUnmounted(() => {
 }
 .setting-row + .setting-row {
   border-top: 1px solid color-mix(in srgb, var(--tx-border) 72%, transparent);
+}
+.skin-row :deep(.skin-segmented) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 560px;
 }
 .setting-copy {
   flex: 1;

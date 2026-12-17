@@ -5,8 +5,10 @@ export type AuthType = 'password' | 'privateKey'
 
 /** 界面外观模式：浅色 / 深色 / 跟随系统 */
 export type ThemeMode = 'light' | 'dark' | 'system'
-/** 界面风格：经典（现有紧凑深色风）/ 纸墨（Winc 式纸感编辑风）/ 深空（Termius 式深蓝终端风） */
-export type UiSkin = 'default' | 'winc' | 'termius'
+/** 界面风格：经典 / 纸墨（Winc 式纸感编辑风）/ 深空（Termius 式深蓝终端风）/ 信号实验室（技术杂志风）/
+ * 磷光绿（复古终端）/ 静蓝工业（Linear 风）/ 苔纸（素简手册）/ 黑金（夜航仪表） */
+export type UiSkin =
+  'default' | 'winc' | 'termius' | 'signal' | 'phosphor' | 'linear' | 'moss' | 'noir'
 /** 命令确认模式：auto=只读白名单自动、写命令确认；ask=每条命令都确认；full=全部直接执行 */
 export type CommandApprovalMode = 'auto' | 'ask' | 'full'
 

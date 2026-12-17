@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, VueWrapper, DOMWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ElementPlus from 'element-plus'
@@ -467,6 +467,123 @@ describe('设置 - MCP：连接信息复制与 Agent 工具', () => {
     await flushPromises()
     expect(writeText).toHaveBeenCalledTimes(2)
     expect(writeText).toHaveBeenLastCalledWith(FULL_CONFIG)
+    wrapper.unmount()
+  })
+})
+
+describe('设置 - 主题：界面风格', () => {
+  beforeEach(() => {
+    const api = makeApi()
+    ;(window as unknown as { api: ApiMock }).api = api
+    ensureResizeObserver()
+  })
+
+  afterEach(() => {
+    const root = document.documentElement
+    delete root.dataset.skin
+    root.removeAttribute('style')
+    root.classList.remove('dark')
+  })
+
+  function skinOption(wrapper: VueWrapper): DOMWrapper<Element> | undefined {
+    return wrapper
+      .findAll('.settings-segment')
+      .find((b) => b.text().includes('信号实验室·技术杂志'))
+  }
+
+  it('提供信号实验室风格选项，深色底切换套用 signal-night 预设', async () => {
+    const api = (window as unknown as { api: ApiMock }).api
+    const wrapper = await mountPanel('主题界面')
+    const option = skinOption(wrapper)
+    expect(option).toBeTruthy()
+    await option?.trigger('click')
+    await flushPromises()
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      uiSkin: 'signal',
+      themeColor: '#ff6b3d',
+      backgroundColor: '#0f1115',
+      navColor: '#14171d',
+      themeMode: 'dark'
+    })
+    expect(document.documentElement.dataset.skin).toBe('signal')
+    wrapper.unmount()
+  })
+
+  it('浅色底切换套用 signal-paper 预设', async () => {
+    const api = (window as unknown as { api: ApiMock }).api
+    api.getSettings = vi.fn(async () => ({
+      ...SETTINGS,
+      themeColor: '#059669',
+      backgroundColor: '#f4f5f6',
+      navColor: '#ffffff',
+      themeMode: 'light'
+    }))
+    const wrapper = await mountPanel('主题界面')
+    const option = skinOption(wrapper)
+    expect(option).toBeTruthy()
+    await option?.trigger('click')
+    await flushPromises()
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      uiSkin: 'signal',
+      themeColor: '#c8441d',
+      backgroundColor: '#f4f2ec',
+      navColor: '#faf8f2',
+      themeMode: 'light'
+    })
+    expect(document.documentElement.dataset.skin).toBe('signal')
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['磷光绿·复古终端', 'phosphor', '#39ff88', '#070b08', '#0d140f'],
+    ['静蓝工业·Linear', 'linear', '#5aa9ff', '#0b0f17', '#131a26'],
+    ['苔纸·素简', 'moss', '#9db68c', '#141815', '#1a1f1b'],
+    ['黑金·夜航', 'noir', '#e8c37a', '#0d0d0f', '#141416']
+  ])('深色底选择 %s 套用夜间预设', async (label, skin, themeColor, backgroundColor, navColor) => {
+    const api = (window as unknown as { api: ApiMock }).api
+    const wrapper = await mountPanel('主题界面')
+    const option = wrapper.findAll('.settings-segment').find((b) => b.text().includes(label))
+    expect(option).toBeTruthy()
+    await option?.trigger('click')
+    await flushPromises()
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      uiSkin: skin,
+      themeColor,
+      backgroundColor,
+      navColor,
+      themeMode: 'dark'
+    })
+    expect(document.documentElement.dataset.skin).toBe(skin)
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['磷光绿·复古终端', 'phosphor', '#127a3a', '#eef5ee', '#f6faf6'],
+    ['静蓝工业·Linear', 'linear', '#2f6fed', '#f5f7fb', '#ffffff'],
+    ['苔纸·素简', 'moss', '#5e7a52', '#f0f1e9', '#f7f8f1'],
+    ['黑金·夜航', 'noir', '#8a651a', '#f7f3ea', '#fbf8f1']
+  ])('浅色底选择 %s 套用日间预设', async (label, skin, themeColor, backgroundColor, navColor) => {
+    const api = (window as unknown as { api: ApiMock }).api
+    api.getSettings = vi.fn(async () => ({
+      ...SETTINGS,
+      themeColor: '#059669',
+      backgroundColor: '#f4f5f6',
+      navColor: '#ffffff',
+      themeMode: 'light'
+    }))
+    const wrapper = await mountPanel('主题界面')
+    const option = wrapper.findAll('.settings-segment').find((b) => b.text().includes(label))
+    expect(option).toBeTruthy()
+    await option?.trigger('click')
+    await flushPromises()
+    expect(api.updateSettings).toHaveBeenCalledWith({
+      uiSkin: skin,
+      themeColor,
+      backgroundColor,
+      navColor,
+      themeMode: 'light'
+    })
+    expect(document.documentElement.dataset.skin).toBe(skin)
     wrapper.unmount()
   })
 })

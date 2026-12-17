@@ -1,0 +1,1094 @@
+/* 磷光绿·复古终端皮肤：墨绿黑 / 淡绿纸底、荧光绿强调、CRT 仪表气质。
+   等宽字体贯穿界面、小直角、细刻度与下标式编号。仅在 html[data-skin='phosphor'] 生效。 */
+
+html[data-skin='phosphor'] {
+  --tx-radius-xs: 0px !important;
+  --tx-radius-sm: 0px !important;
+  --tx-radius-md: 0px !important;
+  --tx-radius-lg: 0px !important;
+  --tx-radius-xl: 0px !important;
+
+  --tx-phos-font: var(--tx-font-mono), 'PingFang SC', 'Microsoft YaHei', monospace;
+
+  --tx-text: #0a2a18 !important;
+  --tx-text-2: #365a46 !important;
+  --tx-text-3: #5f7d69 !important;
+  --tx-border: #bdd3c2 !important;
+  --tx-border-strong: #89ab93 !important;
+  --tx-shadow-color: rgba(7, 20, 12, 0.16) !important;
+}
+
+html[data-skin='phosphor'].dark {
+  --tx-text: #d7f5e1 !important;
+  --tx-text-2: #8fb8a0 !important;
+  --tx-text-3: #5f8b70 !important;
+  --tx-border: #1d3628 !important;
+  --tx-border-strong: #2f5a41 !important;
+  --tx-on-accent: #04180c !important;
+  --tx-shadow-color: rgba(0, 0, 0, 0.55) !important;
+}
+
+html[data-skin='phosphor'] body {
+  font-family: var(--tx-phos-font);
+}
+
+html[data-skin='phosphor'] .brand-name,
+html[data-skin='phosphor'] .brand-name span,
+html[data-skin='phosphor'] .workspace-toolbar h1,
+html[data-skin='phosphor'] .sidebar-header strong,
+html[data-skin='phosphor'] .sidebar-title,
+html[data-skin='phosphor'] .header-title,
+html[data-skin='phosphor'] .card-title,
+html[data-skin='phosphor'] .el-dialog__title,
+html[data-skin='phosphor'] .el-message-box__title,
+html[data-skin='phosphor'] .ai-title,
+html[data-skin='phosphor'] .metrics-title,
+html[data-skin='phosphor'] .tunnel-title,
+html[data-skin='phosphor'] .pane-title {
+  font-family: var(--tx-phos-font);
+  letter-spacing: 0;
+}
+
+html[data-skin='phosphor'] .app-shell {
+  background: var(--tx-bg);
+}
+
+/* ---- 标题栏 ---- */
+html[data-skin='phosphor'] .title-bar {
+  height: 54px;
+  padding: 0 16px;
+  gap: 16px;
+  background: var(--tx-nav);
+  border-top: 2px solid var(--tx-accent);
+  border-bottom: 1px solid var(--tx-border-strong);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-skin='phosphor'] .brand {
+  gap: 8px;
+}
+
+html[data-skin='phosphor'] .brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 0;
+  background: var(--tx-accent);
+  color: var(--tx-on-accent);
+  box-shadow: none;
+  font-family: var(--tx-phos-font);
+  font-weight: 700;
+}
+
+html[data-skin='phosphor'] .brand-name {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+html[data-skin='phosphor'] .brand-name span {
+  color: var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .brand::after {
+  content: 'TTY://01';
+  margin-left: 6px;
+  padding-left: 12px;
+  border-left: 1px solid var(--tx-border-strong);
+  color: var(--tx-accent);
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+
+html[data-skin='phosphor'] .view-switcher {
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--tx-border-strong);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-skin='phosphor'] .view-switch {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 0;
+  color: var(--tx-text-2);
+  font-family: var(--tx-phos-font);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+html[data-skin='phosphor'] .view-switch + .view-switch {
+  border-left: 1px solid var(--tx-border);
+}
+
+html[data-skin='phosphor'] .view-switch:hover:not(:disabled) {
+  background: var(--tx-fill);
+  color: var(--tx-text);
+}
+
+html[data-skin='phosphor'] .view-switch.active,
+html[data-skin='phosphor'] .view-switch.active:hover:not(:disabled) {
+  background: var(--tx-accent);
+  color: var(--tx-on-accent);
+}
+
+html[data-skin='phosphor'] .view-switch.active .el-icon {
+  color: inherit;
+}
+
+html[data-skin='phosphor'] .view-count {
+  min-width: 16px;
+  height: 15px;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+}
+
+html[data-skin='phosphor'] .title-search .el-input__wrapper {
+  border: 1px solid var(--tx-border);
+  border-radius: 0;
+  background: var(--tx-bg);
+  box-shadow: none;
+}
+
+html[data-skin='phosphor'] .title-search .el-input__wrapper.is-focus {
+  border-color: var(--tx-accent);
+  background: var(--tx-bg);
+  box-shadow: none;
+}
+
+html[data-skin='phosphor'] .ai-entry-label,
+html[data-skin='phosphor'] .tunnel-entry-label {
+  font-family: var(--tx-phos-font);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
+html[data-skin='phosphor'] .mcp-running-badge {
+  border-radius: 0;
+  border: 1px solid var(--tx-accent);
+  background: transparent;
+  color: var(--tx-accent);
+  font-family: var(--tx-phos-font);
+}
+
+/* ---- 按钮与输入 ---- */
+html[data-skin='phosphor'] .el-button {
+  border-radius: 0;
+  font-family: var(--tx-phos-font);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+html[data-skin='phosphor'] .el-button.is-circle {
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .el-button--primary {
+  --el-button-bg-color: var(--tx-accent);
+  --el-button-border-color: var(--tx-accent);
+  --el-button-text-color: var(--tx-on-accent);
+  --el-button-hover-bg-color: var(--tx-accent-hover);
+  --el-button-hover-border-color: var(--tx-accent-hover);
+  --el-button-hover-text-color: var(--tx-on-accent);
+  --el-button-active-bg-color: var(--tx-accent-hover);
+  --el-button-active-border-color: var(--tx-accent-hover);
+  --el-button-active-text-color: var(--tx-on-accent);
+  --el-button-disabled-bg-color: color-mix(in srgb, var(--tx-accent) 40%, transparent);
+  --el-button-disabled-border-color: transparent;
+}
+
+html[data-skin='phosphor'] .el-input__wrapper,
+html[data-skin='phosphor'] .el-textarea__inner,
+html[data-skin='phosphor'] .el-select__wrapper {
+  border-radius: 0;
+  background: var(--tx-bg);
+  box-shadow: 0 0 0 1px var(--tx-border) inset;
+  font-family: var(--tx-phos-font);
+}
+
+html[data-skin='phosphor'] .el-input__wrapper.is-focus,
+html[data-skin='phosphor'] .el-select__wrapper.is-focused,
+html[data-skin='phosphor'] .el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--tx-accent) inset;
+}
+
+html[data-skin='phosphor'] .el-tag {
+  border-radius: 0;
+  font-family: var(--tx-phos-font);
+  font-weight: 600;
+}
+
+html[data-skin='phosphor'] .el-checkbox__inner {
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .el-switch__core,
+html[data-skin='phosphor'] .el-switch__core .el-switch__action {
+  border-radius: 0;
+}
+
+/* ---- 侧栏与连接树 ---- */
+html[data-skin='phosphor'] .sidebar,
+html[data-skin='phosphor'] .sidebar-rail {
+  background: var(--tx-nav);
+  border-right: 1px solid var(--tx-border);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-skin='phosphor'] .sidebar-header {
+  position: relative;
+  padding: 16px 12px 12px 16px;
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='phosphor'] .sidebar-header::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  bottom: -1px;
+  width: 24px;
+  height: 2px;
+  background: var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .sidebar-eyebrow,
+html[data-skin='phosphor'] .workspace-eyebrow {
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--tx-text-3);
+}
+
+html[data-skin='phosphor'] .sidebar-eyebrow::before,
+html[data-skin='phosphor'] .workspace-eyebrow::before {
+  content: '> ';
+  color: var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .sidebar-header strong {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+html[data-skin='phosphor'] .side-nav {
+  background: transparent;
+  padding: 8px 6px;
+}
+
+html[data-skin='phosphor'] .tree-item {
+  border-radius: 0;
+  color: var(--tx-text-2);
+}
+
+html[data-skin='phosphor'] .tree-item:hover {
+  background: var(--tx-fill);
+  color: var(--tx-text);
+}
+
+html[data-skin='phosphor'] .tree-item.active {
+  background: var(--tx-accent-soft);
+  color: var(--tx-text);
+  box-shadow: inset 2px 0 0 var(--tx-accent);
+  font-weight: 600;
+}
+
+html[data-skin='phosphor'] .tree-item.active .tree-icon,
+html[data-skin='phosphor'] .tree-item.active .tree-count {
+  color: var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .tree-count {
+  border: 1px solid var(--tx-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--tx-text-3);
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+  min-width: 20px;
+  line-height: 15px;
+}
+
+html[data-skin='phosphor'] .tree-item.active .tree-count {
+  border-color: color-mix(in srgb, var(--tx-accent) 55%, transparent);
+}
+
+html[data-skin='phosphor'] .tree-children {
+  border-left: 1px solid var(--tx-border-strong);
+}
+
+html[data-skin='phosphor'] .proto-badge {
+  border-radius: 0;
+  font-family: var(--tx-phos-font);
+}
+
+html[data-skin='phosphor'] .status-dot.online {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ---- 连接中心 ---- */
+html[data-skin='phosphor'] .connection-center {
+  background: var(--tx-bg);
+}
+
+html[data-skin='phosphor'] .workspace-toolbar {
+  position: relative;
+  align-items: flex-end;
+  padding: 22px 28px 14px;
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='phosphor'] .workspace-toolbar::after {
+  content: '';
+  position: absolute;
+  left: 28px;
+  bottom: -1px;
+  width: 32px;
+  height: 2px;
+  background: var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .workspace-eyebrow {
+  margin-bottom: 7px;
+  letter-spacing: 0.16em;
+}
+
+html[data-skin='phosphor'] .workspace-toolbar h1 {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+html[data-skin='phosphor'] .workspace-toolbar h1::after {
+  content: '▌';
+  margin-left: 4px;
+  color: var(--tx-accent);
+  font-size: 0.82em;
+  vertical-align: 0.02em;
+}
+
+html[data-skin='phosphor'] .workspace-toolbar h1 span {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--tx-border-strong);
+  border-radius: 0;
+  color: var(--tx-text-2);
+  font-family: var(--tx-phos-font);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  vertical-align: 3px;
+}
+
+html[data-skin='phosphor'] .shortcut-hint {
+  font-family: var(--tx-phos-font);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+html[data-skin='phosphor'] .connection-center .conn-table-wrap {
+  padding: 16px 28px 28px;
+}
+
+html[data-skin='phosphor'] .connection-center .conn-table {
+  border: 1px solid var(--tx-border-strong);
+  border-radius: 0;
+  background: var(--tx-panel);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-skin='phosphor'] .conn-table .row {
+  border-bottom: 1px solid var(--tx-border);
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .conn-table .row.head {
+  background: var(--tx-nav);
+  color: var(--tx-text-3);
+  border-bottom: 1px solid var(--tx-border-strong);
+  font-family: var(--tx-phos-font);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  z-index: 3;
+}
+
+html[data-skin='phosphor'] .conn-table .row.head:hover {
+  background: var(--tx-nav);
+}
+
+html[data-skin='phosphor'] .connection-center .conn-table .row:not(.head) {
+  min-height: 48px;
+}
+
+html[data-skin='phosphor'] .connection-center .conn-table .row:not(.head):hover {
+  background: var(--tx-fill);
+  transform: none !important;
+  box-shadow: inset 2px 0 0 var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .conn-table .row.detail {
+  background: var(--tx-fill);
+}
+
+html[data-skin='phosphor'] .conn-table .conn-name {
+  color: var(--tx-text);
+  font-family: var(--tx-phos-font);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+html[data-skin='phosphor'] .conn-table .col-addr,
+html[data-skin='phosphor'] .conn-table .col-latency {
+  font-family: var(--tx-phos-font);
+  font-size: 11px;
+  color: var(--tx-text-2);
+}
+
+html[data-skin='phosphor'] .conn-table .color-tag {
+  width: 3px;
+  height: 16px;
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .conn-table .more-btn,
+html[data-skin='phosphor'] .conn-table .copy-icon,
+html[data-skin='phosphor'] .conn-table .action-settings {
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .batch-bar {
+  border: 1px solid var(--tx-accent);
+  border-radius: 0;
+  background: var(--tx-accent-soft);
+}
+
+html[data-skin='phosphor'] .batch-count {
+  color: var(--tx-accent);
+  font-family: var(--tx-phos-font);
+  font-weight: 600;
+}
+
+html[data-skin='phosphor'] .sort-dir {
+  border-radius: 0;
+}
+
+/* ---- 卡片视图 ---- */
+html[data-skin='phosphor'] .card-grid {
+  gap: 12px;
+}
+
+html[data-skin='phosphor'] .conn-card {
+  position: relative;
+  padding: 14px;
+  border: 1px solid var(--tx-border);
+  border-radius: 0;
+  background: var(--tx-panel);
+  box-shadow: none;
+}
+
+html[data-skin='phosphor'] .conn-card:hover {
+  border-color: var(--tx-border-strong);
+  background: var(--tx-fill);
+}
+
+html[data-skin='phosphor'] .conn-card.selected {
+  border-color: var(--tx-accent);
+  background: var(--tx-panel);
+  box-shadow: inset 0 0 0 1px var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .conn-card.selected::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  border-top: 2px solid var(--tx-accent);
+  border-right: 2px solid var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .card-name {
+  font-family: var(--tx-phos-font);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+html[data-skin='phosphor'] .card-addr {
+  font-family: var(--tx-phos-font);
+  font-size: 11px;
+  color: var(--tx-text-2);
+}
+
+html[data-skin='phosphor'] .group-badge,
+html[data-skin='phosphor'] .latency-badge {
+  border-radius: 0;
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
+html[data-skin='phosphor'] .group-badge {
+  border: 1px solid var(--tx-border);
+  background: transparent;
+}
+
+html[data-skin='phosphor'] .latency-badge {
+  border: 1px solid transparent;
+}
+
+/* ---- 标签栏与终端窗格 ---- */
+html[data-skin='phosphor'] .tabs-area {
+  background: var(--tx-bg);
+  box-shadow: none;
+}
+
+html[data-skin='phosphor'] .tab-bar {
+  min-height: 38px;
+  padding: 0 12px;
+  gap: 0;
+  background: var(--tx-nav);
+  border-bottom: 1px solid var(--tx-border-strong);
+}
+
+html[data-skin='phosphor'] .tab {
+  min-width: 0;
+  height: 38px;
+  margin: 0;
+  padding: 0 12px;
+  border-right: 1px solid var(--tx-border);
+  border-radius: 0;
+  color: var(--tx-text-3);
+  font-family: var(--tx-phos-font);
+  font-size: 11px;
+}
+
+html[data-skin='phosphor'] .tab:hover {
+  background: var(--tx-fill);
+  color: var(--tx-text-2);
+}
+
+html[data-skin='phosphor'] .tab.active {
+  background: var(--tx-bg);
+  color: var(--tx-accent);
+  font-weight: 700;
+  box-shadow: inset 0 2px 0 var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .tab.active span {
+  color: inherit;
+}
+
+html[data-skin='phosphor'] .tab-pane-count {
+  min-width: 16px;
+  height: 16px;
+  border: 1px solid var(--tx-border-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--tx-text-3);
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+}
+
+html[data-skin='phosphor'] .tab.active .tab-pane-count {
+  border-color: var(--tx-accent);
+  background: var(--tx-accent-soft);
+  color: var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .tab-rec-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .tab-broadcast-badge {
+  border-radius: 0;
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
+html[data-skin='phosphor'] .tab-add {
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .terminal-search {
+  border-radius: 0;
+  border-color: var(--tx-border-strong);
+}
+
+html[data-skin='phosphor'] .terminal-search-count {
+  font-family: var(--tx-phos-font);
+}
+
+html[data-skin='phosphor'] .sub-tab-bar {
+  background: var(--tx-nav);
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='phosphor'] .sub-tab {
+  border-radius: 0;
+  padding: 8px 12px;
+  font-family: var(--tx-phos-font);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+html[data-skin='phosphor'] .sub-tab.active {
+  box-shadow: inset 0 -2px 0 var(--tx-accent);
+  font-weight: 700;
+}
+
+html[data-skin='phosphor'] .pane {
+  border: 1px solid var(--tx-border);
+  background: var(--tx-card);
+}
+
+html[data-skin='phosphor'] .pane.focused {
+  border-color: var(--tx-accent);
+  box-shadow: inset 0 2px 0 var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .pane.broadcasting {
+  border-color: var(--tx-warning);
+  box-shadow: inset 0 0 0 1px var(--tx-warning);
+}
+
+html[data-skin='phosphor'] .pane-header {
+  height: 30px;
+  background: var(--tx-nav);
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='phosphor'] .pane.focused .pane-header {
+  background: var(--tx-fill);
+}
+
+html[data-skin='phosphor'] .pane.broadcasting .pane-header {
+  background: color-mix(in srgb, var(--tx-warning) 12%, var(--tx-nav));
+  border-bottom-color: color-mix(in srgb, var(--tx-warning) 45%, var(--tx-border));
+}
+
+html[data-skin='phosphor'] .pane .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .pane-badge {
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 45%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--tx-accent);
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+html[data-skin='phosphor'] .pane-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+html[data-skin='phosphor'] .pane-btn {
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .pane-empty-title {
+  font-weight: 700;
+}
+
+/* ---- 右侧工具面板 ---- */
+html[data-skin='phosphor'] .ai-panel,
+html[data-skin='phosphor'] .metrics-panel,
+html[data-skin='phosphor'] .tunnel-panel {
+  border-left: 1px solid var(--tx-border);
+  background: var(--tx-bg);
+}
+
+html[data-skin='phosphor'] .ai-header,
+html[data-skin='phosphor'] .metrics-header,
+html[data-skin='phosphor'] .tunnel-header {
+  background: var(--tx-nav);
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='phosphor'] .ai-title,
+html[data-skin='phosphor'] .metrics-title,
+html[data-skin='phosphor'] .tunnel-title {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+html[data-skin='phosphor'] .ai-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 0;
+  background: var(--tx-accent);
+  box-shadow: none;
+}
+
+html[data-skin='phosphor'] .ai-scope,
+html[data-skin='phosphor'] .ai-tab {
+  font-family: var(--tx-phos-font);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+html[data-skin='phosphor'] .ai-tab.active {
+  color: var(--tx-accent);
+  font-weight: 700;
+}
+
+html[data-skin='phosphor'] .chat-bubble {
+  border-left: 2px solid var(--tx-accent);
+  border-radius: 0;
+  background: var(--tx-accent-soft);
+}
+
+html[data-skin='phosphor'] .metrics-toolbar .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .metric-card,
+html[data-skin='phosphor'] .tunnel-card {
+  border: 1px solid var(--tx-border);
+  border-radius: 0;
+  background: var(--tx-panel);
+  box-shadow: none;
+}
+
+html[data-skin='phosphor'] .metric-label {
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+html[data-skin='phosphor'] .panel-close {
+  border-radius: 0;
+}
+
+/* ---- 设置窗口 ---- */
+html[data-skin='phosphor'] .settings-overlay {
+  background: color-mix(in srgb, var(--tx-text) 16%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-skin='phosphor'].dark .settings-overlay {
+  background: rgba(0, 0, 0, 0.66);
+}
+
+html[data-skin='phosphor'] .settings-window {
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 35%, var(--tx-border-strong));
+  border-top: 3px solid var(--tx-accent);
+  border-radius: 0;
+  background: var(--tx-bg);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--tx-text) 18%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-skin='phosphor'].dark .settings-window {
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+html[data-skin='phosphor'] .settings-sidebar {
+  background: var(--tx-nav);
+  border-right: 1px solid var(--tx-border);
+  counter-reset: phos-nav;
+}
+
+html[data-skin='phosphor'] .settings-sidebar .sidebar-title {
+  padding: 2px 12px 16px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+html[data-skin='phosphor'] .settings-sidebar .sidebar-title::before {
+  content: 'TTY.INDEX';
+  display: block;
+  margin-bottom: 5px;
+  color: var(--tx-accent);
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+}
+
+html[data-skin='phosphor'] .sidebar-search .el-input__wrapper {
+  min-height: 36px;
+  border: 1px solid var(--tx-border);
+  border-radius: 0;
+  background: var(--tx-bg);
+  box-shadow: none;
+}
+
+html[data-skin='phosphor'] .nav-item {
+  border-radius: 0;
+  counter-increment: phos-nav;
+  color: var(--tx-text-2);
+  font-family: var(--tx-phos-font);
+  font-size: 12px;
+}
+
+html[data-skin='phosphor'] .nav-item::before {
+  content: '[' counter(phos-nav, decimal-leading-zero) ']';
+  flex: 0 0 26px;
+  color: var(--tx-text-3);
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+  font-weight: 500;
+}
+
+html[data-skin='phosphor'] .nav-item:hover {
+  background: var(--tx-fill);
+}
+
+html[data-skin='phosphor'] .nav-item.active {
+  background: var(--tx-accent-soft);
+  color: var(--tx-text);
+  font-weight: 700;
+  box-shadow: inset 2px 0 0 var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .nav-item.active::before,
+html[data-skin='phosphor'] .nav-item.active .el-icon {
+  color: var(--tx-accent);
+}
+
+html[data-skin='phosphor'] .settings-header {
+  border-bottom: 1px solid var(--tx-border-strong);
+  padding: 16px 28px;
+}
+
+html[data-skin='phosphor'] .settings-header .header-title {
+  padding-left: 10px;
+  border-left: 2px solid var(--tx-accent);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+html[data-skin='phosphor'] .breadcrumbs {
+  font-family: var(--tx-phos-font);
+  font-size: 12px;
+}
+
+html[data-skin='phosphor'] .settings-group-heading h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tx-text);
+  font-family: var(--tx-phos-font);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+html[data-skin='phosphor'] .settings-group-heading h3::before {
+  content: '>';
+  color: var(--tx-accent);
+  font-weight: 700;
+}
+
+html[data-skin='phosphor'] .settings-group-panel {
+  border: 1px solid var(--tx-border);
+  border-radius: 0;
+  background: var(--tx-panel);
+  padding: 0 16px;
+}
+
+html[data-skin='phosphor'] .setting-label {
+  font-weight: 500;
+}
+
+html[data-skin='phosphor'] .setting-desc {
+  color: var(--tx-text-3);
+}
+
+html[data-skin='phosphor'] .settings-segmented {
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--tx-border-strong);
+  border-radius: 0;
+  background: var(--tx-bg);
+}
+
+html[data-skin='phosphor'] .settings-segment {
+  min-height: 28px;
+  border-radius: 0;
+  color: var(--tx-text-2);
+  font-family: var(--tx-phos-font);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+html[data-skin='phosphor'] .settings-segment + .settings-segment {
+  border-left: 1px solid var(--tx-border);
+}
+
+html[data-skin='phosphor'] .settings-segment:hover:not(.active) {
+  background: var(--tx-fill);
+  color: var(--tx-text);
+}
+
+html[data-skin='phosphor'] .settings-segment.active {
+  background: var(--tx-accent);
+  color: var(--tx-on-accent);
+  box-shadow: none;
+  font-weight: 700;
+}
+
+html[data-skin='phosphor'] .theme-preset-grid {
+  gap: 4px;
+  padding: 12px;
+}
+
+html[data-skin='phosphor'] .theme-preset {
+  border: 1px solid transparent;
+  border-radius: 0;
+  color: var(--tx-text-2);
+  font-family: var(--tx-phos-font);
+  font-size: 11px;
+}
+
+html[data-skin='phosphor'] .theme-preset:hover {
+  border-color: var(--tx-border);
+  background: var(--tx-fill);
+  color: var(--tx-text);
+}
+
+html[data-skin='phosphor'] .theme-preset.active {
+  border-color: var(--tx-accent);
+  background: var(--tx-accent-soft);
+  color: var(--tx-accent);
+  font-weight: 600;
+}
+
+html[data-skin='phosphor'] .theme-preset-swatch {
+  border: 1px solid var(--tx-border-strong);
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .theme-preset-swatch > span,
+html[data-skin='phosphor'] .swatch {
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .color-value,
+html[data-skin='phosphor'] .slider-value {
+  font-family: var(--tx-phos-font);
+}
+
+/* ---- 弹窗、消息与滚动条 ---- */
+html[data-skin='phosphor'] .el-dialog {
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 35%, var(--tx-border-strong));
+  border-top: 3px solid var(--tx-accent);
+  border-radius: 0;
+  background: var(--tx-panel);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.3);
+}
+
+html[data-skin='phosphor'] .el-dialog__header {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='phosphor'] .el-dialog__title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+html[data-skin='phosphor'] .el-message-box {
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 35%, var(--tx-border-strong));
+  border-top: 3px solid var(--tx-accent);
+  border-radius: 0;
+  background: var(--tx-panel);
+}
+
+html[data-skin='phosphor'] .el-message {
+  border: 1px solid var(--tx-border-strong);
+  border-left: 3px solid var(--tx-accent);
+  border-radius: 0;
+  background: var(--tx-panel);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--tx-text) 14%, transparent);
+  font-family: var(--tx-phos-font);
+}
+
+html[data-skin='phosphor'] .cmd-palette-overlay {
+  background: color-mix(in srgb, var(--tx-text) 16%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-skin='phosphor'].dark .cmd-palette-overlay {
+  background: rgba(0, 0, 0, 0.66);
+}
+
+html[data-skin='phosphor'] .cmd-palette {
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 35%, var(--tx-border-strong));
+  border-top: 3px solid var(--tx-accent);
+  border-radius: 0;
+  background: var(--tx-panel);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--tx-text) 18%, transparent);
+  font-family: var(--tx-phos-font);
+}
+
+html[data-skin='phosphor'] .cmd-item {
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .cmd-label {
+  border-radius: 0;
+  font-family: var(--tx-phos-font);
+}
+
+html[data-skin='phosphor'] .cmd-category {
+  border-radius: 0;
+  font-family: var(--tx-phos-font);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+
+html[data-skin='phosphor'] ::-webkit-scrollbar-thumb {
+  border-radius: 0;
+}
+
+html[data-skin='phosphor'] .el-loading-mask {
+  background-color: color-mix(in srgb, var(--tx-bg) 78%, transparent);
+}
+
+@media (max-width: 1120px) {
+  html[data-skin='phosphor'] .brand::after {
+    display: none;
+  }
+}

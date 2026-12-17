@@ -1,0 +1,949 @@
+/* 苔纸·素简 皮肤：低饱和苔绿 / 暖灰纸底、大量留白、柔圆角与发丝细线。
+   像一本安静的日式手册；仅在 html[data-skin='moss'] 生效。 */
+
+html[data-skin='moss'] {
+  --tx-radius-xs: 3px !important;
+  --tx-radius-sm: 5px !important;
+  --tx-radius-md: 6px !important;
+  --tx-radius-lg: 8px !important;
+  --tx-radius-xl: 10px !important;
+
+  --tx-text: #2f3a2c !important;
+  --tx-text-2: #5c6657 !important;
+  --tx-text-3: #8b9484 !important;
+  --tx-border: #d8dccf !important;
+  --tx-border-strong: #b9c0ac !important;
+  --tx-shadow-color: rgba(47, 58, 44, 0.12) !important;
+}
+
+html[data-skin='moss'].dark {
+  --tx-text: #e4e8de !important;
+  --tx-text-2: #aab2a2 !important;
+  --tx-text-3: #7c8476 !important;
+  --tx-border: #2b332c !important;
+  --tx-border-strong: #465045 !important;
+  --tx-on-accent: #162013 !important;
+  --tx-shadow-color: rgba(0, 0, 0, 0.5) !important;
+}
+
+html[data-skin='moss'] .brand-name,
+html[data-skin='moss'] .workspace-toolbar h1,
+html[data-skin='moss'] .sidebar-header strong,
+html[data-skin='moss'] .sidebar-title,
+html[data-skin='moss'] .header-title,
+html[data-skin='moss'] .card-title,
+html[data-skin='moss'] .el-dialog__title,
+html[data-skin='moss'] .el-message-box__title,
+html[data-skin='moss'] .ai-title,
+html[data-skin='moss'] .metrics-title,
+html[data-skin='moss'] .tunnel-title {
+  font-family: var(--tx-font, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+  letter-spacing: -0.01em;
+}
+
+html[data-skin='moss'] .app-shell {
+  background: var(--tx-bg);
+}
+
+/* ---- 标题栏 ---- */
+html[data-skin='moss'] .title-bar {
+  height: 56px;
+  padding: 0 22px;
+  gap: 18px;
+  background: var(--tx-nav);
+  border-bottom: 1px solid var(--tx-border);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-skin='moss'] .brand {
+  gap: 9px;
+}
+
+html[data-skin='moss'] .brand::after {
+  content: none;
+}
+
+html[data-skin='moss'] .brand-mark {
+  width: 25px;
+  height: 25px;
+  border-radius: 8px;
+  background: var(--tx-accent);
+  color: var(--tx-on-accent);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .brand-name {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+html[data-skin='moss'] .brand-name span {
+  color: var(--tx-accent);
+}
+
+html[data-skin='moss'] .view-switcher {
+  padding: 3px;
+  gap: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tx-fill);
+  box-shadow: none;
+}
+
+html[data-skin='moss'] .view-switch {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 6px;
+  color: var(--tx-text-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+html[data-skin='moss'] .view-switch:hover:not(:disabled) {
+  background: var(--tx-hover);
+  color: var(--tx-text);
+}
+
+html[data-skin='moss'] .view-switch.active,
+html[data-skin='moss'] .view-switch.active:hover:not(:disabled) {
+  background: var(--tx-panel);
+  color: var(--tx-accent);
+  box-shadow: 0 1px 2px var(--tx-shadow-color);
+}
+
+html[data-skin='moss'] .view-switch.active .el-icon {
+  color: inherit;
+}
+
+html[data-skin='moss'] .view-count {
+  min-width: 16px;
+  height: 15px;
+  border-radius: 4px;
+  background: var(--tx-accent-soft);
+  color: var(--tx-accent);
+  font-family: var(--tx-font-mono);
+  font-size: 9px;
+}
+
+html[data-skin='moss'] .title-search .el-input__wrapper {
+  border: 1px solid var(--tx-border);
+  border-radius: 6px;
+  background: var(--tx-bg);
+  box-shadow: none;
+}
+
+html[data-skin='moss'] .title-search .el-input__wrapper.is-focus {
+  border-color: var(--tx-accent);
+  background: var(--tx-bg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tx-accent) 14%, transparent);
+}
+
+html[data-skin='moss'] .ai-entry-label,
+html[data-skin='moss'] .tunnel-entry-label {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+html[data-skin='moss'] .mcp-running-badge {
+  border-radius: 4px;
+  background: var(--tx-accent-soft);
+  color: var(--tx-accent);
+}
+
+/* ---- 按钮与输入 ---- */
+html[data-skin='moss'] .el-button {
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+html[data-skin='moss'] .el-button.is-circle {
+  border-radius: 999px;
+}
+
+html[data-skin='moss'] .el-button--primary {
+  --el-button-bg-color: var(--tx-accent);
+  --el-button-border-color: var(--tx-accent);
+  --el-button-text-color: var(--tx-on-accent);
+  --el-button-hover-bg-color: var(--tx-accent-hover);
+  --el-button-hover-border-color: var(--tx-accent-hover);
+  --el-button-hover-text-color: var(--tx-on-accent);
+  --el-button-active-bg-color: var(--tx-accent-hover);
+  --el-button-active-border-color: var(--tx-accent-hover);
+  --el-button-active-text-color: var(--tx-on-accent);
+  --el-button-disabled-bg-color: color-mix(in srgb, var(--tx-accent) 40%, transparent);
+  --el-button-disabled-border-color: transparent;
+}
+
+html[data-skin='moss'] .el-input__wrapper,
+html[data-skin='moss'] .el-textarea__inner,
+html[data-skin='moss'] .el-select__wrapper {
+  border-radius: 6px;
+  background: var(--tx-bg);
+  box-shadow: 0 0 0 1px var(--tx-border) inset;
+}
+
+html[data-skin='moss'] .el-input__wrapper.is-focus,
+html[data-skin='moss'] .el-select__wrapper.is-focused,
+html[data-skin='moss'] .el-textarea__inner:focus {
+  box-shadow:
+    0 0 0 1px var(--tx-accent) inset,
+    0 0 0 3px color-mix(in srgb, var(--tx-accent) 12%, transparent);
+}
+
+html[data-skin='moss'] .el-tag {
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+html[data-skin='moss'] .el-checkbox__inner {
+  border-radius: 3px;
+}
+
+html[data-skin='moss'] .el-switch__core,
+html[data-skin='moss'] .el-switch__core .el-switch__action {
+  border-radius: 999px;
+}
+
+/* ---- 侧栏与连接树 ---- */
+html[data-skin='moss'] .sidebar,
+html[data-skin='moss'] .sidebar-rail {
+  background: var(--tx-nav);
+  border-right: 1px solid var(--tx-border);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-skin='moss'] .sidebar-header {
+  padding: 18px 14px 12px 18px;
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='moss'] .sidebar-eyebrow,
+html[data-skin='moss'] .workspace-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  font-family: var(--tx-font, -apple-system, 'PingFang SC', sans-serif);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--tx-text-3);
+}
+
+html[data-skin='moss'] .sidebar-eyebrow::before,
+html[data-skin='moss'] .workspace-eyebrow::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--tx-accent);
+}
+
+html[data-skin='moss'] .sidebar-header strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .side-nav {
+  background: transparent;
+  padding: 10px 10px;
+}
+
+html[data-skin='moss'] .tree-item {
+  min-height: 32px;
+  border-radius: 6px;
+  color: var(--tx-text-2);
+  font-size: 12px;
+}
+
+html[data-skin='moss'] .tree-item:hover {
+  background: var(--tx-fill);
+  color: var(--tx-text);
+}
+
+html[data-skin='moss'] .tree-item.active {
+  background: var(--tx-accent-soft);
+  color: var(--tx-accent);
+  box-shadow: inset 2px 0 0 var(--tx-accent);
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .tree-item.active .tree-icon,
+html[data-skin='moss'] .tree-item.active .tree-count {
+  color: var(--tx-accent);
+}
+
+html[data-skin='moss'] .tree-count {
+  border: 1px solid var(--tx-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tx-text-3);
+  font-family: var(--tx-font-mono);
+  font-size: 9px;
+  min-width: 20px;
+  line-height: 15px;
+}
+
+html[data-skin='moss'] .tree-item.active .tree-count {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--tx-accent) 14%, transparent);
+}
+
+html[data-skin='moss'] .tree-children {
+  border-left: 1px solid var(--tx-border);
+}
+
+html[data-skin='moss'] .proto-badge {
+  border-radius: 4px;
+  font-family: var(--tx-font-mono);
+}
+
+html[data-skin='moss'] .status-dot.online {
+  background: var(--tx-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tx-accent) 16%, transparent);
+}
+
+/* ---- 连接中心 ---- */
+html[data-skin='moss'] .connection-center {
+  background: var(--tx-bg);
+}
+
+html[data-skin='moss'] .workspace-toolbar {
+  align-items: flex-end;
+  padding: 24px 30px 14px;
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='moss'] .workspace-eyebrow {
+  margin-bottom: 8px;
+}
+
+html[data-skin='moss'] .workspace-toolbar h1 {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+html[data-skin='moss'] .workspace-toolbar h1 span {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--tx-border);
+  border-radius: 4px;
+  background: var(--tx-panel);
+  color: var(--tx-text-2);
+  font-family: var(--tx-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  vertical-align: 3px;
+}
+
+html[data-skin='moss'] .shortcut-hint {
+  font-size: 10px;
+}
+
+html[data-skin='moss'] .connection-center .conn-table-wrap {
+  padding: 18px 30px 30px;
+}
+
+html[data-skin='moss'] .connection-center .conn-table {
+  border: 1px solid var(--tx-border);
+  border-radius: 10px;
+  background: var(--tx-panel);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: hidden;
+}
+
+html[data-skin='moss'] .conn-table .row {
+  border-bottom: 1px solid var(--tx-border);
+  border-radius: 0;
+}
+
+html[data-skin='moss'] .conn-table .row.head {
+  background: var(--tx-panel);
+  color: var(--tx-text-3);
+  border-bottom: 1px solid var(--tx-border);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  z-index: 3;
+}
+
+html[data-skin='moss'] .conn-table .row.head:hover {
+  background: var(--tx-panel);
+}
+
+html[data-skin='moss'] .connection-center .conn-table .row:not(.head) {
+  min-height: 50px;
+}
+
+html[data-skin='moss'] .connection-center .conn-table .row:not(.head):hover {
+  background: var(--tx-fill);
+  transform: none !important;
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--tx-accent) 55%, transparent);
+}
+
+html[data-skin='moss'] .conn-table .row.detail {
+  background: var(--tx-fill);
+}
+
+html[data-skin='moss'] .conn-table .conn-name {
+  color: var(--tx-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .conn-table .col-addr,
+html[data-skin='moss'] .conn-table .col-latency {
+  font-family: var(--tx-font-mono);
+  font-size: 11px;
+  color: var(--tx-text-2);
+}
+
+html[data-skin='moss'] .conn-table .color-tag {
+  width: 3px;
+  height: 16px;
+  border-radius: 999px;
+}
+
+html[data-skin='moss'] .conn-table .more-btn,
+html[data-skin='moss'] .conn-table .copy-icon,
+html[data-skin='moss'] .conn-table .action-settings {
+  border-radius: 6px;
+}
+
+html[data-skin='moss'] .batch-bar {
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 35%, transparent);
+  border-radius: 6px;
+  background: var(--tx-accent-soft);
+}
+
+html[data-skin='moss'] .batch-count {
+  color: var(--tx-accent);
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .sort-dir {
+  border-radius: 4px;
+}
+
+/* ---- 卡片视图 ---- */
+html[data-skin='moss'] .card-grid {
+  gap: 14px;
+}
+
+html[data-skin='moss'] .conn-card {
+  position: relative;
+  padding: 16px;
+  border: 1px solid var(--tx-border);
+  border-radius: 10px;
+  background: var(--tx-panel);
+  box-shadow: none;
+}
+
+html[data-skin='moss'] .conn-card:hover {
+  border-color: var(--tx-border-strong);
+  background: var(--tx-fill);
+}
+
+html[data-skin='moss'] .conn-card.selected {
+  border-color: var(--tx-accent);
+  background: var(--tx-panel);
+  box-shadow: 0 0 0 1px var(--tx-accent);
+}
+
+html[data-skin='moss'] .conn-card.selected::after {
+  content: none;
+}
+
+html[data-skin='moss'] .card-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .card-addr {
+  font-family: var(--tx-font-mono);
+  font-size: 11px;
+  color: var(--tx-text-2);
+}
+
+html[data-skin='moss'] .group-badge,
+html[data-skin='moss'] .latency-badge {
+  border-radius: 4px;
+  font-family: var(--tx-font-mono);
+  font-size: 9px;
+}
+
+html[data-skin='moss'] .group-badge {
+  border: 1px solid var(--tx-border);
+  background: var(--tx-bg);
+}
+
+/* ---- 标签栏与终端窗格 ---- */
+html[data-skin='moss'] .tabs-area {
+  background: var(--tx-bg);
+  box-shadow: none;
+}
+
+html[data-skin='moss'] .tab-bar {
+  min-height: 42px;
+  padding: 0 14px;
+  gap: 4px;
+  background: var(--tx-nav);
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='moss'] .tab {
+  min-width: 0;
+  height: 34px;
+  align-self: center;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--tx-text-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+html[data-skin='moss'] .tab:hover {
+  background: var(--tx-fill);
+  color: var(--tx-text-2);
+}
+
+html[data-skin='moss'] .tab.active {
+  background: var(--tx-bg);
+  color: var(--tx-text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--tx-accent);
+}
+
+html[data-skin='moss'] .tab-pane-count {
+  min-width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--tx-accent-soft);
+  color: var(--tx-accent);
+  font-family: var(--tx-font-mono);
+  font-size: 9px;
+}
+
+html[data-skin='moss'] .tab-rec-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+
+html[data-skin='moss'] .tab-broadcast-badge {
+  border-radius: 4px;
+  font-family: var(--tx-font-mono);
+  font-size: 9px;
+}
+
+html[data-skin='moss'] .tab-add {
+  border-radius: 6px;
+}
+
+html[data-skin='moss'] .terminal-search {
+  border-radius: 6px;
+  border-color: var(--tx-border);
+}
+
+html[data-skin='moss'] .terminal-search-count {
+  font-family: var(--tx-font-mono);
+}
+
+html[data-skin='moss'] .sub-tab-bar {
+  background: var(--tx-nav);
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='moss'] .sub-tab {
+  border-radius: 6px 6px 0 0;
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+html[data-skin='moss'] .sub-tab.active {
+  background: var(--tx-bg);
+  color: var(--tx-text);
+  box-shadow: inset 0 -2px 0 var(--tx-accent);
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .pane {
+  border: 1px solid var(--tx-border);
+  background: var(--tx-card);
+}
+
+html[data-skin='moss'] .pane.focused {
+  border-color: color-mix(in srgb, var(--tx-accent) 55%, var(--tx-border));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx-accent) 25%, transparent);
+}
+
+html[data-skin='moss'] .pane.broadcasting {
+  border-color: var(--tx-warning);
+  box-shadow: inset 0 0 0 1px var(--tx-warning);
+}
+
+html[data-skin='moss'] .pane-header {
+  height: 30px;
+  background: var(--tx-nav);
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='moss'] .pane.focused .pane-header {
+  background: var(--tx-panel);
+}
+
+html[data-skin='moss'] .pane.broadcasting .pane-header {
+  background: color-mix(in srgb, var(--tx-warning) 12%, var(--tx-nav));
+  border-bottom-color: color-mix(in srgb, var(--tx-warning) 45%, var(--tx-border));
+}
+
+html[data-skin='moss'] .pane .status-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--tx-accent);
+}
+
+html[data-skin='moss'] .pane-badge {
+  border-radius: 4px;
+  background: var(--tx-accent-soft);
+  color: var(--tx-accent);
+  font-family: var(--tx-font-mono);
+  font-size: 9px;
+}
+
+html[data-skin='moss'] .pane-title {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+html[data-skin='moss'] .pane-btn {
+  border-radius: 6px;
+}
+
+html[data-skin='moss'] .pane-empty-title {
+  font-weight: 600;
+}
+
+/* ---- 右侧工具面板 ---- */
+html[data-skin='moss'] .ai-panel,
+html[data-skin='moss'] .metrics-panel,
+html[data-skin='moss'] .tunnel-panel {
+  border-left: 1px solid var(--tx-border);
+  background: var(--tx-bg);
+}
+
+html[data-skin='moss'] .ai-header,
+html[data-skin='moss'] .metrics-header,
+html[data-skin='moss'] .tunnel-header {
+  background: var(--tx-nav);
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='moss'] .ai-title,
+html[data-skin='moss'] .metrics-title,
+html[data-skin='moss'] .tunnel-title {
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .ai-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--tx-accent);
+  box-shadow: none;
+}
+
+html[data-skin='moss'] .ai-scope,
+html[data-skin='moss'] .ai-tab {
+  font-size: 11px;
+}
+
+html[data-skin='moss'] .ai-tab.active {
+  color: var(--tx-accent);
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .chat-bubble {
+  border: 1px solid color-mix(in srgb, var(--tx-accent) 22%, transparent);
+  border-radius: 8px;
+  background: var(--tx-accent-soft);
+}
+
+html[data-skin='moss'] .metric-card,
+html[data-skin='moss'] .tunnel-card {
+  border: 1px solid var(--tx-border);
+  border-radius: 8px;
+  background: var(--tx-panel);
+  box-shadow: none;
+}
+
+html[data-skin='moss'] .metric-label {
+  font-family: var(--tx-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+html[data-skin='moss'] .panel-close {
+  border-radius: 6px;
+}
+
+/* ---- 设置窗口 ---- */
+html[data-skin='moss'] .settings-overlay {
+  background: color-mix(in srgb, var(--tx-text) 14%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-skin='moss'].dark .settings-overlay {
+  background: rgba(0, 0, 0, 0.58);
+}
+
+html[data-skin='moss'] .settings-window {
+  border: 1px solid var(--tx-border-strong);
+  border-radius: 12px;
+  background: var(--tx-bg);
+  box-shadow: 0 20px 50px color-mix(in srgb, var(--tx-text) 18%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-skin='moss'].dark .settings-window {
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+
+html[data-skin='moss'] .settings-sidebar {
+  background: var(--tx-nav);
+  border-right: 1px solid var(--tx-border);
+}
+
+html[data-skin='moss'] .settings-sidebar .sidebar-title {
+  padding: 2px 12px 16px;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .sidebar-search .el-input__wrapper {
+  min-height: 36px;
+  border: 1px solid var(--tx-border);
+  border-radius: 6px;
+  background: var(--tx-bg);
+  box-shadow: none;
+}
+
+html[data-skin='moss'] .nav-item {
+  border-radius: 6px;
+  color: var(--tx-text-2);
+  font-size: 12px;
+}
+
+html[data-skin='moss'] .nav-item:hover {
+  background: var(--tx-fill);
+}
+
+html[data-skin='moss'] .nav-item.active {
+  background: var(--tx-accent-soft);
+  color: var(--tx-accent);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--tx-accent);
+}
+
+html[data-skin='moss'] .nav-item.active .el-icon {
+  color: var(--tx-accent);
+}
+
+html[data-skin='moss'] .settings-header {
+  border-bottom: 1px solid var(--tx-border);
+  padding: 16px 28px;
+}
+
+html[data-skin='moss'] .settings-header .header-title {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .settings-group-heading h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tx-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .settings-group-heading h3::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--tx-accent);
+}
+
+html[data-skin='moss'] .settings-group-panel {
+  border: 1px solid var(--tx-border);
+  border-radius: 8px;
+  background: var(--tx-panel);
+  padding: 0 16px;
+}
+
+html[data-skin='moss'] .setting-label {
+  font-weight: 500;
+}
+
+html[data-skin='moss'] .setting-desc {
+  color: var(--tx-text-3);
+}
+
+html[data-skin='moss'] .settings-segmented {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--tx-fill);
+}
+
+html[data-skin='moss'] .settings-segment {
+  min-height: 28px;
+  border-radius: 4px;
+  color: var(--tx-text-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+html[data-skin='moss'] .settings-segment:hover:not(.active) {
+  background: var(--tx-hover);
+  color: var(--tx-text);
+}
+
+html[data-skin='moss'] .settings-segment.active {
+  background: var(--tx-accent);
+  color: var(--tx-on-accent);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .theme-preset-grid {
+  gap: 4px;
+  padding: 12px;
+}
+
+html[data-skin='moss'] .theme-preset {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--tx-text-2);
+  font-size: 11px;
+}
+
+html[data-skin='moss'] .theme-preset:hover {
+  border-color: var(--tx-border);
+  background: var(--tx-fill);
+  color: var(--tx-text);
+}
+
+html[data-skin='moss'] .theme-preset.active {
+  border-color: color-mix(in srgb, var(--tx-accent) 45%, transparent);
+  background: var(--tx-accent-soft);
+  color: var(--tx-accent);
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .theme-preset-swatch {
+  border: 1px solid var(--tx-border-strong);
+  border-radius: 5px;
+}
+
+html[data-skin='moss'] .theme-preset-swatch > span {
+  border-radius: 999px;
+}
+
+html[data-skin='moss'] .swatch {
+  border-radius: 5px;
+}
+
+html[data-skin='moss'] .color-value,
+html[data-skin='moss'] .slider-value {
+  font-family: var(--tx-font-mono);
+}
+
+/* ---- 弹窗、消息与滚动条 ---- */
+html[data-skin='moss'] .el-dialog {
+  border: 1px solid var(--tx-border-strong);
+  border-radius: 8px;
+  background: var(--tx-panel);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.26);
+}
+
+html[data-skin='moss'] .el-dialog__header {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--tx-border);
+}
+
+html[data-skin='moss'] .el-dialog__title {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+html[data-skin='moss'] .el-message-box {
+  border: 1px solid var(--tx-border-strong);
+  border-radius: 8px;
+  background: var(--tx-panel);
+}
+
+html[data-skin='moss'] .el-message {
+  border: 1px solid var(--tx-border-strong);
+  border-left: 3px solid var(--tx-accent);
+  border-radius: 6px;
+  background: var(--tx-panel);
+  box-shadow: 0 6px 20px var(--tx-shadow-color);
+}
+
+html[data-skin='moss'] .cmd-palette-overlay {
+  background: color-mix(in srgb, var(--tx-text) 14%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-skin='moss'].dark .cmd-palette-overlay {
+  background: rgba(0, 0, 0, 0.58);
+}
+
+html[data-skin='moss'] .cmd-palette {
+  border: 1px solid var(--tx-border-strong);
+  border-radius: 8px;
+  background: var(--tx-panel);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.26);
+}
+
+html[data-skin='moss'] .cmd-item {
+  border-radius: 6px;
+}
+
+html[data-skin='moss'] .cmd-label {
+  border-radius: 4px;
+  font-family: var(--tx-font-mono);
+}
+
+html[data-skin='moss'] .cmd-category {
+  border-radius: 4px;
+  font-family: var(--tx-font-mono);
+  font-size: 9px;
+}
+
+html[data-skin='moss'] ::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+}
+
+html[data-skin='moss'] .el-loading-mask {
+  background-color: color-mix(in srgb, var(--tx-bg) 78%, transparent);
+}

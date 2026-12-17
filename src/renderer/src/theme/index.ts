@@ -33,6 +33,16 @@ export const THEME_PRESETS: ThemePreset[] = [
   { id: 'winc-night', themeColor: '#e9e5dc', backgroundColor: '#101114', navColor: '#15171b' },
   { id: 'termius-night', themeColor: '#4797f8', backgroundColor: '#0a1124', navColor: '#0e162b' },
   { id: 'termius-day', themeColor: '#2f7deb', backgroundColor: '#f3f6fb', navColor: '#ffffff' },
+  { id: 'signal-paper', themeColor: '#c8441d', backgroundColor: '#f4f2ec', navColor: '#faf8f2' },
+  { id: 'signal-night', themeColor: '#ff6b3d', backgroundColor: '#0f1115', navColor: '#14171d' },
+  { id: 'phosphor-day', themeColor: '#127a3a', backgroundColor: '#eef5ee', navColor: '#f6faf6' },
+  { id: 'phosphor-night', themeColor: '#39ff88', backgroundColor: '#070b08', navColor: '#0d140f' },
+  { id: 'linear-day', themeColor: '#2f6fed', backgroundColor: '#f5f7fb', navColor: '#ffffff' },
+  { id: 'linear-night', themeColor: '#5aa9ff', backgroundColor: '#0b0f17', navColor: '#131a26' },
+  { id: 'moss-day', themeColor: '#5e7a52', backgroundColor: '#f0f1e9', navColor: '#f7f8f1' },
+  { id: 'moss-night', themeColor: '#9db68c', backgroundColor: '#141815', navColor: '#1a1f1b' },
+  { id: 'noir-day', themeColor: '#8a651a', backgroundColor: '#f7f3ea', navColor: '#fbf8f1' },
+  { id: 'noir-night', themeColor: '#e8c37a', backgroundColor: '#0d0d0f', navColor: '#141416' },
   { id: 'dark', themeColor: '#10b981', backgroundColor: '#0d0d0d', navColor: '#151515' },
   { id: 'crimson', themeColor: '#dc2626', backgroundColor: '#1a0e0e', navColor: '#241414' },
   { id: 'emerald', themeColor: '#34d399', backgroundColor: '#0c1712', navColor: '#14241c' },
@@ -88,6 +98,16 @@ export function resolveSurface(
     ? { bg: mix(accent, BLACK, 0.94), nav: mix(accent, BLACK, 0.9) }
     : { bg: mix(accent, WHITE, 0.965), nav: mix(accent, WHITE, 0.99) }
 }
+
+const SKIN_VALUES: ReadonlySet<string> = new Set([
+  'winc',
+  'termius',
+  'signal',
+  'phosphor',
+  'linear',
+  'moss',
+  'noir'
+])
 
 let currentTokens: ThemeTokens | null = null
 let lastSettings: ThemeSettingsLike | null = null
@@ -149,7 +169,7 @@ function render(s: ThemeSettingsLike): ThemeTokens {
   const root = document.documentElement
   for (const [key, value] of Object.entries(vars)) root.style.setProperty(key, value)
   root.classList.toggle('dark', mode === 'dark')
-  root.dataset.skin = s.uiSkin === 'winc' || s.uiSkin === 'termius' ? s.uiSkin : 'default'
+  root.dataset.skin = s.uiSkin && SKIN_VALUES.has(s.uiSkin) ? s.uiSkin : 'default'
   document.body.style.background = tokens.surface.bg
   applyUiFont(s.uiFont)
 

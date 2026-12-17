@@ -250,3 +250,31 @@ describe('终端外观设置', () => {
     expect(s.terminalCursorBlink).toBe(false)
   })
 })
+
+describe('界面风格设置', () => {
+  it('默认风格为经典（default）', async () => {
+    const s = await store.get()
+    expect(s.uiSkin).toBe('default')
+  })
+
+  it.each(['winc', 'termius', 'signal', 'phosphor', 'linear', 'moss', 'noir'] as const)(
+    'update 接受 %s 并持久化，重启后恢复',
+    async (skin) => {
+      expect((await store.update({ uiSkin: skin })).uiSkin).toBe(skin)
+      const reloaded = new SettingsStore(join(dir, 'settings.json'))
+      expect((await reloaded.get()).uiSkin).toBe(skin)
+    }
+  )
+
+  it('非法风格值回落到 default', async () => {
+    expect((await store.update({ uiSkin: 'neon' as never })).uiSkin).toBe('default')
+    const legacyDir = await fs.mkdtemp(join(tmpdir(), 'terminalx-settings-'))
+    await fs.writeFile(
+      join(legacyDir, 'settings.json'),
+      JSON.stringify({ uiSkin: 'unknown' }),
+      'utf8'
+    )
+    const s = await new SettingsStore(join(legacyDir, 'settings.json')).get()
+    expect(s.uiSkin).toBe('default')
+  })
+})
